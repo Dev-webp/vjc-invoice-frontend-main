@@ -1,13 +1,13 @@
-// NEW FILE (v6) — Recycling Queue + Rules tab (already wired into Leads.jsx: 1 import + 1 Tab + 1 render line)
+// NEW FILE (v8) — Lead Control tab: Control cards, Exceptions & Queue, Reports, Rules, Analytics, Health (already wired into Leads.jsx)
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Box, Typography, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Paper, Chip, Button, CircularProgress, Alert, Stack, Checkbox, TextField,
   Select, FormControl, InputLabel, MenuItem, ToggleButtonGroup, ToggleButton,
-  Dialog, DialogTitle, DialogContent, DialogActions,
+  Dialog, DialogTitle, DialogContent, DialogActions, Switch, FormControlLabel, Card, CardActionArea, CardContent,
 } from "@mui/material";
 
-import { AttemptHistoryDialog, NotificationsPanel } from "./ContactAttemptTab";
+import { AttemptHistoryDialog, NotificationsPanel, downloadCsv } from "./CrmCommon";
 
 const API = import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api";
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("vjc_invoice_auth")}` });
@@ -57,7 +57,7 @@ const DEAD_HINT = {
   no_response: "Eligible after minimum attempts + cooldown. If the client asked for a date, enter it — it waits until it passes.",
   budget: "Held until the customer-confirmed future date. Date is required.",
   timing: "Held until the customer-confirmed future date. Date is required.",
-  not_interested: "Customer refused — goes to Exception / suppression review. Never auto-recycled.",
+  not_interested: "Customer clearly refused — suppressed automatically (Admin can switch this rule off). Never auto-recycled.",
   wrong_number: "Suppressed immediately and flagged for data correction. No dial / recycle.",
   duplicate: "Suppressed and linked to the original (canonical) lead.",
   not_eligible: "Goes to Exception — disqualify or manager decision. No blind recycle.",
@@ -70,7 +70,7 @@ const head = {
   border: "1px solid #0b3471", bgcolor: "#0b3471", color: "#fff", fontWeight: 700,
   fontSize: 12.5, py: 1.1, px: 1.2, whiteSpace: "nowrap",
 };
-const fmtDate = (v) => (v ? new Date(v).toLocaleDateString("en-GB") : "-");
+const fmtDate = (v) => (v ? new Date(v).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }) : "-");
 
 // ───────────────────────── Rules (trigger matrix) ─────────────────────────
 function RulesPanel({ canEdit }) {
@@ -213,8 +213,233 @@ function RulesPanel({ canEdit }) {
           </TableBody>
         </Table>
       </TableContainer>
+      {scope === "global"
+        ? <BusinessHoursPanel data={data} canEdit={canEdit} reload={load} />
+        : (<><StaffEligibilityPanel data={data} depId={depId} canEdit={canEdit} reload={load} /><ManagersPanel data={data} depId={depId} canEdit={canEdit} reload={load} /></>)}
       {!canEdit && <Typography variant="caption" color="text.secondary">View only. Only the chairman can change rules.</Typography>}
     </Box>
+  );
+}
+
+// ───────────────────────── Lead Control: six cards (Director) ─────────────────────────
+const CARD_DEFS = [
+  ["active", "Active", "Leads currently with a consultant", "#0b3471"],
+  ["overdue", "Overdue", "Follow-up date has passed", "#b3261e"],
+  ["stagnant", "Stagnant Warm/Cold", "No meaningful activity beyond the reminder threshold", "#9a5b00"],
+  ["auto_recycle_pending", "Auto-Recycle Pending", "Eligible — waiting for automatic reassignment", "#1b6e35"],
+  ["recycled_period", "Recycled This Period", "Reassigned in the selected period", "#6a1b9a"],
+  ["exceptions", "Exceptions", "Need a manager decision", "#b3261e"],
+];
+function ControlPanel({ onOpenQueue }) {
+  const [days, setDays] = useState(30);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [list, setList] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setData(null);
+    fetch(`${API}/recycle/control?days=${days}`, { headers: authHeader() }).then((r) => r.json())
+      .then((d) => { if (!live) return; if (d.success) setData(d); else setError(d.message || "Failed to load"); })
+      .catch(() => live && setError("Request failed"));
+    return () => { live = false; };
+  }, [days]);
+  const open = async (key, label) => {
+    if (key === "auto_recycle_pending") return onOpenQueue("eligible");
+    if (key === "exceptions") return onOpenQueue("exception");
+    setList({ label, items: null });
+    try {
+      const r = await fetch(`${API}/recycle/control/${key}?days=${days}`, { headers: authHeader() }).then((x) => x.json());
+      setList({ label, items: r.success ? r.items : [] });
+    } catch { setList({ label, items: [] }); }
+    return null;
+  };
+  if (error) return <Alert severity="error">{error}</Alert>;
+  return (
+    <Box>
+      <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
+        <Typography variant="body2" color="text.secondary">Click a card to see the leads. Auto-Recycle Pending and Exceptions open the queue where you can act.</Typography>
+        <FormControl size="small" sx={{ minWidth: 150 }}>
+          <InputLabel>Period</InputLabel>
+          <Select label="Period" value={days} onChange={(e) => setDays(e.target.value)}>
+            {[7, 30, 90].map((d) => <MenuItem key={d} value={d}>Last {d} days</MenuItem>)}
+          </Select>
+        </FormControl>
+      </Stack>
+      {!data ? <Box sx={{ p: 4, textAlign: "center" }}><CircularProgress size={28} /></Box> : (
+        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 2 }}>
+          {CARD_DEFS.map(([key, label, hint, color]) => (
+            <Card key={key} variant="outlined" sx={{ borderColor: color, borderWidth: 2 }}>
+              <CardActionArea onClick={() => open(key, label)}>
+                <CardContent>
+                  <Typography variant="body2" sx={{ fontWeight: 700, color }}>{label}</Typography>
+                  <Typography variant="h3" sx={{ fontWeight: 700, my: 0.5 }}>{data.cards[key]}</Typography>
+                  <Typography variant="caption" color="text.secondary">{hint}</Typography>
+                </CardContent>
+              </CardActionArea>
+            </Card>
+          ))}
+        </Box>
+      )}
+      {list && (
+        <Dialog open onClose={() => setList(null)} fullWidth maxWidth="lg">
+          <DialogTitle>{list.label}</DialogTitle>
+          <DialogContent>
+            {!list.items ? <Box sx={{ p: 3, textAlign: "center" }}><CircularProgress size={26} /></Box> : list.items.length === 0 ? <Alert severity="info">No leads.</Alert> : (
+              <TableContainer component={Paper} sx={{ maxHeight: "60vh", border: GRID }}>
+                <Table size="small" stickyHeader sx={{ borderCollapse: "collapse" }}>
+                  <TableHead><TableRow>{["#", "Lead", "Mobile", "Status", "Consultant", "Age (d)", "Detail"].map((h) => <TableCell key={h} sx={head}>{h}</TableCell>)}</TableRow></TableHead>
+                  <TableBody>{list.items.map((r, i) => (
+                    <TableRow key={`${r.id}-${i}`} sx={{ bgcolor: i % 2 ? "#f7f9fc" : "#fff" }}>
+                      <TableCell sx={cell}>{i + 1}</TableCell><TableCell sx={{ ...cell, fontWeight: 600 }}>{r.lead_name}</TableCell>
+                      <TableCell sx={cell}>{r.contact_number}</TableCell><TableCell sx={cell}>{r.status}</TableCell>
+                      <TableCell sx={cell}>{r.consultant_name}</TableCell><TableCell sx={cell}>{r.age_days}</TableCell><TableCell sx={cell}>{r.detail}</TableCell>
+                    </TableRow>))}</TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </DialogContent>
+          <DialogActions><Button onClick={() => setList(null)} sx={{ textTransform: "none" }}>Close</Button></DialogActions>
+        </Dialog>
+      )}
+    </Box>
+  );
+}
+
+// ───────────────────────── Reports: by consultant / team / service / source (downloads are logged) ─────────────────────────
+function ReportsPanel() {
+  const [group, setGroup] = useState("consultant");
+  const [days, setDays] = useState(30);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    setData(null); setError("");
+    fetch(`${API}/recycle/reports?group=${group}&days=${days}`, { headers: authHeader() }).then((r) => r.json())
+      .then((d) => { if (!live) return; if (d.success) setData(d); else setError(d.message || "Failed to load"); })
+      .catch(() => live && setError("Request failed"));
+    return () => { live = false; };
+  }, [group, days]);
+  const pct = (v) => (v === null || v === undefined ? "-" : `${v}%`);
+  const num = (v) => (v === null || v === undefined ? "-" : v);
+  const label = (k) => (DEAD_REASONS.find((x) => x[0] === k) || [k, k])[1];
+  return (
+    <Box>
+      <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }} flexWrap="wrap" rowGap={1}>
+        <FormControl size="small" sx={{ minWidth: 170 }}><InputLabel>Group by</InputLabel>
+          <Select label="Group by" value={group} onChange={(e) => setGroup(e.target.value)}>
+            <MenuItem value="consultant">Consultant</MenuItem><MenuItem value="team">Team</MenuItem>
+            <MenuItem value="service">Service</MenuItem><MenuItem value="source">Source</MenuItem>
+          </Select></FormControl>
+        <FormControl size="small" sx={{ minWidth: 150 }}><InputLabel>Period</InputLabel>
+          <Select label="Period" value={days} onChange={(e) => setDays(e.target.value)}>{[7, 30, 90, 180].map((d) => <MenuItem key={d} value={d}>Last {d} days</MenuItem>)}</Select></FormControl>
+        <Button size="small" variant="outlined" sx={{ textTransform: "none" }} onClick={() => downloadCsv(`/recycle/reports/export?group=${group}&days=${days}`, `crm-report-${group}-${days}d.csv`)}>Download CSV (logged)</Button>
+      </Stack>
+      {error && <Alert severity="error">{error}</Alert>}
+      {!data && !error && <Box sx={{ p: 4, textAlign: "center" }}><CircularProgress size={28} /></Box>}
+      {data && (
+        <>
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
+            Leads assigned in the period. First action = first note / logged attempt by the assigned consultant after assignment. Connected rate uses logged attempts only.
+            Sales = status {data.converted_statuses.join(" / ")} or marked Converted. Aging = current Warm/Cold leads.
+          </Typography>
+          <TableContainer component={Paper} sx={{ maxHeight: "64vh", border: GRID }}>
+            <Table size="small" stickyHeader sx={{ borderCollapse: "collapse", minWidth: 1500 }}>
+              <TableHead><TableRow>
+                {[group[0].toUpperCase() + group.slice(1), "Leads", "Avg age (d)", "First action (min)", "Within SLA", "Attempts", "Connected", "Warm/Cold", "Avg idle (d)", "Stagnant", "Dead (reasons)", "Recycled", "Cycle-2 conv.", "Sales", "Open exceptions"].map((h) => <TableCell key={h} sx={head}>{h}</TableCell>)}
+              </TableRow></TableHead>
+              <TableBody>
+                {data.rows.length === 0 && <TableRow><TableCell sx={cell} colSpan={15}>No data.</TableCell></TableRow>}
+                {data.rows.map((r, i) => (
+                  <TableRow key={r.key} hover sx={{ bgcolor: i % 2 ? "#f7f9fc" : "#fff" }}>
+                    <TableCell sx={{ ...cell, fontWeight: 600 }}>{r.key}</TableCell>
+                    <TableCell sx={cell} align="center">{r.leads_in_period}</TableCell><TableCell sx={cell} align="center">{num(r.avg_lead_age_days)}</TableCell>
+                    <TableCell sx={cell} align="center">{num(r.first_action_avg_min)}</TableCell><TableCell sx={cell} align="center">{pct(r.first_action_within_sla_pct)}</TableCell>
+                    <TableCell sx={cell} align="center">{r.attempts}</TableCell><TableCell sx={cell} align="center">{r.connected} ({pct(r.connected_rate_pct)})</TableCell>
+                    <TableCell sx={cell} align="center">{r.warm_cold}</TableCell><TableCell sx={cell} align="center">{num(r.warm_cold_avg_idle_days)}</TableCell>
+                    <TableCell sx={cell} align="center">{r.stagnant}</TableCell>
+                    <TableCell sx={cell}>{r.dead_total}{r.dead_total ? ` — ${Object.entries(r.dead_by_reason).map(([k, v]) => `${label(k)}: ${v}`).join(", ")}` : ""}</TableCell>
+                    <TableCell sx={cell} align="center">{r.recycled}</TableCell>
+                    <TableCell sx={cell} align="center">{r.cycle2_converted}/{r.cycle2_leads} ({pct(r.cycle2_conversion_pct)})</TableCell>
+                    <TableCell sx={cell} align="center">{r.sales}</TableCell><TableCell sx={cell} align="center">{r.unresolved_exceptions}</TableCell>
+                  </TableRow>))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </>
+      )}
+    </Box>
+  );
+}
+
+// ───────────────────────── Admin: business hours / staff eligibility / team managers ─────────────────────────
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+async function putJson(path, body) {
+  try {
+    const r = await fetch(`${API}${path}`, { method: "PUT", headers: jsonHeaders(), body: JSON.stringify(body) }).then((x) => x.json());
+    if (!r.success) { alert("❌ " + (r.message || "Failed")); return false; }
+    return true;
+  } catch { alert("❌ Request failed"); return false; }
+}
+function BusinessHoursPanel({ data, canEdit, reload }) {
+  const [f, setF] = useState(data.business_hours);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setF(data.business_hours); }, [data]);
+  const toggleDay = (d) => setF({ ...f, days: f.days.includes(d) ? f.days.filter((x) => x !== d) : [...f.days, d].sort() });
+  return (
+    <Paper variant="outlined" sx={{ p: 2, mt: 3 }}>
+      <Typography variant="subtitle2" sx={{ mb: 1 }}>Business hours (India time)</Typography>
+      <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1.5 }}>
+        When ON, automatic recycling runs only inside these hours and the first-action SLA of a recycled lead is counted in business minutes. OFF = 24x7 (default).
+      </Typography>
+      <FormControlLabel control={<Switch checked={!!f.enabled} disabled={!canEdit} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />} label={f.enabled ? "Business hours ON" : "Business hours OFF (24x7)"} />
+      <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ my: 1 }}>
+        {DAY_NAMES.map((n, d) => <Chip key={n} label={n} clickable={canEdit} onClick={() => canEdit && toggleDay(d)} color={f.days.includes(d) ? "primary" : "default"} variant={f.days.includes(d) ? "filled" : "outlined"} />)}
+      </Stack>
+      <Stack direction="row" spacing={2} alignItems="center">
+        <TextField size="small" type="time" label="Start" InputLabelProps={{ shrink: true }} value={f.start} disabled={!canEdit} onChange={(e) => setF({ ...f, start: e.target.value })} />
+        <TextField size="small" type="time" label="End" InputLabelProps={{ shrink: true }} value={f.end} disabled={!canEdit} onChange={(e) => setF({ ...f, end: e.target.value })} />
+        {canEdit && <Button variant="contained" size="small" disabled={busy} sx={{ textTransform: "none" }}
+          onClick={async () => { setBusy(true); if (await putJson("/recycle/settings/business-hours", f)) reload(); setBusy(false); }}>Save</Button>}
+      </Stack>
+    </Paper>
+  );
+}
+function StaffEligibilityPanel({ data, depId, canEdit, reload }) {
+  const staff = data.staff.filter((s) => Number(s.department_id) === depId);
+  const eligible = (uid) => !data.eligibility.some((e) => Number(e.department_id) === depId && Number(e.user_id) === Number(uid) && e.eligible === false);
+  return (
+    <Paper variant="outlined" sx={{ p: 2, mt: 3 }}>
+      <Typography variant="subtitle2" sx={{ mb: 1 }}>Staff eligibility — who can receive recycled leads in this team</Typography>
+      {staff.length === 0 ? <Typography variant="body2">No consultants are linked to this team.</Typography> : staff.map((s) => (
+        <FormControlLabel key={s.user_id} sx={{ display: "block" }} label={s.name}
+          control={<Switch size="small" checked={eligible(s.user_id)} disabled={!canEdit}
+            onChange={async (e) => { if (await putJson("/recycle/eligibility", { department_id: depId, user_id: s.user_id, eligible: e.target.checked })) reload(); }} />} />
+      ))}
+      <Typography variant="caption" color="text.secondary">Online status, meeting mode and red flags are still checked at assignment time. Nobody is hard-coded.</Typography>
+    </Paper>
+  );
+}
+function ManagersPanel({ data, depId, canEdit, reload }) {
+  const [uid, setUid] = useState("");
+  const mine = data.managers.filter((m) => Number(m.department_id) === depId);
+  const name = (id) => (data.users.find((u) => Number(u.id) === Number(id)) || {}).name || `user #${id}`;
+  return (
+    <Paper variant="outlined" sx={{ p: 2, mt: 3 }}>
+      <Typography variant="subtitle2" sx={{ mb: 1 }}>Team managers — see this team’s Exceptions, Lead Control and Reports (inside My Leads)</Typography>
+      <Stack direction="row" spacing={1} flexWrap="wrap" rowGap={1} sx={{ mb: 1 }}>
+        {mine.length === 0 ? <Typography variant="body2">No manager set — alerts for this team go to the Admin.</Typography> : mine.map((m) => (
+          <Chip key={m.user_id} label={name(m.user_id)} onDelete={canEdit ? async () => { if (await putJson("/recycle/managers", { user_id: m.user_id, department_id: depId, on: false })) reload(); } : undefined} />
+        ))}
+      </Stack>
+      {canEdit && (
+        <Stack direction="row" spacing={1}>
+          <FormControl size="small" sx={{ minWidth: 220 }}><InputLabel>Add manager</InputLabel>
+            <Select label="Add manager" value={uid} onChange={(e) => setUid(e.target.value)}>{data.users.map((u) => <MenuItem key={u.id} value={u.id}>{u.name}</MenuItem>)}</Select></FormControl>
+          <Button size="small" variant="contained" disabled={!uid} sx={{ textTransform: "none" }}
+            onClick={async () => { if (await putJson("/recycle/managers", { user_id: uid, department_id: depId, on: true })) { setUid(""); reload(); } }}>Add</Button>
+        </Stack>
+      )}
+    </Paper>
   );
 }
 
@@ -231,6 +456,8 @@ function TimelineDialog({ lead, onClose }) {
     return () => { live = false; };
   }, [lead.id]);
   const S = data?.summary;
+  const [hidden, setHidden] = useState([]);
+  const typesIn = data ? [...new Set(data.events.map((e) => e.type))] : [];
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="lg">
       <DialogTitle>Timeline <Typography component="span" variant="body2" color="text.secondary">— {lead.lead_name}</Typography></DialogTitle>
@@ -253,13 +480,21 @@ function TimelineDialog({ lead, onClose }) {
             <Typography variant="caption" color="text.secondary">
               Status changes are recorded from the day tracking was installed; earlier status history and who changed a status are not available in the existing system.
             </Typography>
+            <Stack direction="row" spacing={1} flexWrap="wrap" rowGap={1} alignItems="center">
+              <Typography variant="caption" color="text.secondary">Filter:</Typography>
+              {typesIn.map((t) => (
+                <Chip key={t} size="small" label={t} clickable color={hidden.includes(t) ? "default" : (TYPE_COLOR[t] || "default")} variant={hidden.includes(t) ? "outlined" : "filled"}
+                  onClick={() => setHidden(hidden.includes(t) ? hidden.filter((x) => x !== t) : [...hidden, t])} />
+              ))}
+            </Stack>
             <TableContainer component={Paper} sx={{ maxHeight: "55vh", border: GRID }}>
               <Table size="small" stickyHeader sx={{ borderCollapse: "collapse" }}>
-                <TableHead><TableRow>{["When", "Type", "Event", "Detail", "By"].map((h) => <TableCell key={h} sx={head}>{h}</TableCell>)}</TableRow></TableHead>
+                <TableHead><TableRow>{["When", "Cycle", "Type", "Event", "Detail", "By"].map((h) => <TableCell key={h} sx={head}>{h}</TableCell>)}</TableRow></TableHead>
                 <TableBody>
-                  {data.events.map((e, i) => (
+                  {data.events.filter((e) => !hidden.includes(e.type)).map((e, i) => (
                     <TableRow key={i} sx={{ bgcolor: i % 2 ? "#f7f9fc" : "#fff" }}>
-                      <TableCell sx={{ ...cell, whiteSpace: "nowrap" }}>{new Date(e.at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</TableCell>
+                      <TableCell sx={{ ...cell, whiteSpace: "nowrap" }}>{new Date(e.at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Kolkata" })}</TableCell>
+                      <TableCell sx={cell} align="center">{e.cycle || "-"}</TableCell>
                       <TableCell sx={cell}><Chip size="small" color={TYPE_COLOR[e.type] || "default"} label={e.type} /></TableCell>
                       <TableCell sx={{ ...cell, fontWeight: 600 }}>{e.title}</TableCell>
                       <TableCell sx={cell}>{e.detail || "-"}</TableCell>
@@ -272,7 +507,10 @@ function TimelineDialog({ lead, onClose }) {
           </Stack>
         )}
       </DialogContent>
-      <DialogActions><Button onClick={onClose} sx={{ textTransform: "none" }}>Close</Button></DialogActions>
+      <DialogActions>
+        <Button onClick={() => downloadCsv(`/recycle/${lead.id}/timeline/export`, `lead-${lead.id}-timeline.csv`)} sx={{ textTransform: "none" }}>Export CSV (logged)</Button>
+        <Button onClick={onClose} sx={{ textTransform: "none" }}>Close</Button>
+      </DialogActions>
     </Dialog>
   );
 }
@@ -307,7 +545,7 @@ function HealthPanel() {
             <TableHead><TableRow>{["When", "Lead", "Stage", "Message"].map((h) => <TableCell key={h} sx={head}>{h}</TableCell>)}</TableRow></TableHead>
             <TableBody>{data.recent_errors.map((e) => (
               <TableRow key={e.id}>
-                <TableCell sx={{ ...cell, whiteSpace: "nowrap" }}>{new Date(e.created_at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</TableCell>
+                <TableCell sx={{ ...cell, whiteSpace: "nowrap" }}>{new Date(e.created_at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Kolkata" })}</TableCell>
                 <TableCell sx={cell}>{e.lead_name || "-"}</TableCell><TableCell sx={cell}>{e.stage}</TableCell><TableCell sx={cell}>{e.message}</TableCell>
               </TableRow>))}</TableBody>
           </Table>
@@ -321,7 +559,7 @@ function HealthPanel() {
             {data.runs.length === 0 && <TableRow><TableCell sx={cell} colSpan={8}>No runs recorded yet.</TableCell></TableRow>}
             {data.runs.map((r) => (
               <TableRow key={r.id}>
-                <TableCell sx={{ ...cell, whiteSpace: "nowrap" }}>{new Date(r.started_at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</TableCell>
+                <TableCell sx={{ ...cell, whiteSpace: "nowrap" }}>{new Date(r.started_at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Kolkata" })}</TableCell>
                 <TableCell sx={cell}>{r.dry ? "Dry run" : "Live"}</TableCell>
                 <TableCell sx={cell}>{r.summary?.checked ?? "-"}</TableCell><TableCell sx={cell}>{r.summary?.eligible ?? "-"}</TableCell>
                 <TableCell sx={cell}>{r.summary?.recycled ?? "-"}</TableCell><TableCell sx={cell}>{r.summary?.no_consultant ?? "-"}</TableCell>
@@ -381,7 +619,7 @@ function AnalyticsPanel() {
 }
 
 // ───────────────────────── Admin action dialog (mandatory reason, actor is logged) ─────────────────────────
-const EMPTY_FORM = { note: "", reason: "", outcome: "", date: "", duplicateOf: "", deptId: "", holdMode: "7", holdDate: "" };
+const EMPTY_FORM = { note: "", reason: "", outcome: "", date: "", duplicateOf: "", deptId: "", holdMode: "7", holdDate: "", evidence: "", expiry: "" };
 
 function ActionDialog({ dlg, departments, busy, onClose, onSubmit }) {
   const [f, setF] = useState(EMPTY_FORM);
@@ -451,6 +689,10 @@ function ActionDialog({ dlg, departments, busy, onClose, onSubmit }) {
             <TextField size="small" type="number" label="Canonical (original) lead ID — required"
               value={f.duplicateOf} onChange={set("duplicateOf")} />
           )}
+          {type === "suppress" && (
+            <TextField size="small" type="date" label="Restriction valid until (optional — leave empty if permanent)"
+              InputLabelProps={{ shrink: true }} value={f.expiry} onChange={set("expiry")} />
+          )}
           {type === "dept" && (
             <FormControl size="small" fullWidth>
               <InputLabel>Department</InputLabel>
@@ -473,6 +715,8 @@ function ActionDialog({ dlg, departments, busy, onClose, onSubmit }) {
                 <TextField size="small" type="date" label="Hold until (end of this date)" InputLabelProps={{ shrink: true }}
                   value={f.holdDate} onChange={set("holdDate")} />
               )}
+              <TextField size="small" label="Evidence reference (optional) — e.g. email / message / document ref"
+                value={f.evidence} onChange={set("evidence")} inputProps={{ maxLength: 120 }} />
             </>
           )}
           <TextField size="small" multiline minRows={2} label={noteLabel} value={f.note} onChange={set("note")} inputProps={{ maxLength: 255 }} />
@@ -490,8 +734,9 @@ function ActionDialog({ dlg, departments, busy, onClose, onSubmit }) {
 }
 
 // ───────────────────────── Queue ─────────────────────────
-export default function RecyclingQueueTab({ canAct }) {
-  const [view, setView] = useState("queue");
+export default function RecyclingQueueTab({ canAct: canActProp, mode }) {
+  const [view, setView] = useState(mode === "manager" ? "queue" : "control");
+  const [level, setLevel] = useState(null);
   const [items, setItems] = useState([]);
   const [suppressed, setSuppressed] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -503,6 +748,12 @@ export default function RecyclingQueueTab({ canAct }) {
   const [dlg, setDlg] = useState(null);
   const [hist, setHist] = useState(null);
   const [tl, setTl] = useState(null);
+  // who am I (Admin / MIS read-only / manager of some teams) — the server enforces the same rules
+  useEffect(() => { fetch(`${API}/recycle/me`, { headers: authHeader() }).then((r) => r.json()).then((d) => d.success && setLevel(d.level)).catch(() => {}); }, []);
+  const canAct = level ? level === "admin" || level === "manager" : !!canActProp;
+  const canRelease = level ? level === "admin" : !!canActProp;
+  const isManager = level === "manager" || mode === "manager";
+  useEffect(() => { if (isManager) setFilter("exception"); }, [isManager]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -538,8 +789,12 @@ export default function RecyclingQueueTab({ canAct }) {
     let url; let method = "PUT"; let body;
     if (type === "recycle") { url = "recycle"; method = "POST"; body = { note }; }
     else if (type === "unhold") { url = "hold"; body = { days: 0, note }; }
-    else if (type === "hold") { url = "hold"; body = f.holdMode === "date" ? { until: f.holdDate, note } : { days: Number(f.holdMode), note }; }
-    else if (type === "suppress") { url = "suppress"; body = { reason: f.reason, duplicate_of: f.duplicateOf || undefined, note }; }
+    else if (type === "hold") {
+      url = "hold";
+      body = f.holdMode === "date" ? { until: f.holdDate, note } : { days: Number(f.holdMode), note };
+      if (f.evidence.trim()) body.evidence_ref = f.evidence.trim();
+    }
+    else if (type === "suppress") { url = "suppress"; body = { reason: f.reason, duplicate_of: f.duplicateOf || undefined, expiry_date: f.expiry || undefined, note }; }
     else if (type === "release") { url = "release"; body = { note }; }
     else if (type === "dept") { url = "department"; body = { department_id: Number(f.deptId), note }; }
     else if (type === "dead") {
@@ -580,19 +835,25 @@ export default function RecyclingQueueTab({ canAct }) {
     <Box>
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }} flexWrap="wrap" rowGap={1}>
         <Stack direction="row" spacing={2} alignItems="center">
-          <Typography variant="h6" fontWeight="bold">Recycling Queue</Typography>
+          {mode !== "manager" && <Typography variant="h6" fontWeight="bold">Lead Control</Typography>}
           <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => v && setView(v)}>
-            <ToggleButton value="queue" sx={{ textTransform: "none", px: 2 }}>Queue</ToggleButton>
-            <ToggleButton value="rules" sx={{ textTransform: "none", px: 2 }}>Rules</ToggleButton>
-            <ToggleButton value="analytics" sx={{ textTransform: "none", px: 2 }}>Analytics</ToggleButton>
-            <ToggleButton value="health" sx={{ textTransform: "none", px: 2 }}>Health</ToggleButton>
+            <ToggleButton value="control" sx={{ textTransform: "none", px: 2 }}>Control</ToggleButton>
+            <ToggleButton value="queue" sx={{ textTransform: "none", px: 2 }}>{isManager ? "Exceptions" : "Exceptions & Queue"}</ToggleButton>
+            <ToggleButton value="reports" sx={{ textTransform: "none", px: 2 }}>Reports</ToggleButton>
+            {!isManager && <ToggleButton value="rules" sx={{ textTransform: "none", px: 2 }}>CRM Rules</ToggleButton>}
+            {!isManager && <ToggleButton value="analytics" sx={{ textTransform: "none", px: 2 }}>Analytics</ToggleButton>}
+            {!isManager && <ToggleButton value="health" sx={{ textTransform: "none", px: 2 }}>Health</ToggleButton>}
           </ToggleButtonGroup>
         </Stack>
         {view === "queue" && <Button size="small" variant="outlined" onClick={load} sx={btn}>Refresh</Button>}
       </Stack>
 
-      {view === "rules" ? (
-        <RulesPanel canEdit={canAct} />
+      {view === "control" ? (
+        <ControlPanel onOpenQueue={(f) => { setFilter(f); setView("queue"); }} />
+      ) : view === "reports" ? (
+        <ReportsPanel />
+      ) : view === "rules" ? (
+        <RulesPanel canEdit={level === "admin" || (!level && !!canActProp)} />
       ) : view === "analytics" ? (
         <AnalyticsPanel />
       ) : view === "health" ? (
@@ -602,7 +863,7 @@ export default function RecyclingQueueTab({ canAct }) {
           <NotificationsPanel />
           {cfg && (
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-              Cooling {cfg.coolingDays}d after each recycle. Timeframes, max cycles per service and routing capacity are in the Rules tab (calendar days).
+              Timeframes, cooldown, first-action SLA, max cycles per service and routing capacity are in the Rules tab. All times are shown in India time (Asia/Kolkata).
               Next consultant = round-robin cursor of the lead’s own team/service; the previous owner is skipped.
               Every admin action needs a reason and is logged with your name. The next consultant is always chosen by round-robin.
             </Typography>
@@ -642,7 +903,7 @@ export default function RecyclingQueueTab({ canAct }) {
                       <TableCell sx={head}>Consultant</TableCell>
                       <TableCell sx={head}>Suppressed as</TableCell>
                       <TableCell sx={head}>Note</TableCell>
-                      {canAct && <TableCell sx={head} align="center">Action</TableCell>}
+                      {canRelease && <TableCell sx={head} align="center">Action</TableCell>}
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -662,7 +923,7 @@ export default function RecyclingQueueTab({ canAct }) {
                           )}
                         </TableCell>
                         <TableCell sx={cell}>{l.suppress_note || "-"}</TableCell>
-                        {canAct && (
+                        {canRelease && (
                           <TableCell sx={cell} align="center">
                             <Button size="small" variant="outlined" onClick={() => setDlg({ type: "release", lead: l })} sx={btn}>Release</Button>
                           </TableCell>
