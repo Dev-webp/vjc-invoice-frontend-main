@@ -9,6 +9,7 @@ import {
 
 import { AttemptHistoryDialog, NotificationsPanel, downloadCsv } from "./CrmCommon";
 import RecyclingUAT from "./RecyclingUAT";
+import RecyclingRelease from "./RecyclingRelease";
 
 const API = import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api";
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("vjc_invoice_auth")}` });
@@ -844,7 +845,8 @@ export default function RecyclingQueueTab({ canAct: canActProp, mode }) {
             {!isManager && <ToggleButton value="rules" sx={{ textTransform: "none", px: 2 }}>CRM Rules</ToggleButton>}
             {!isManager && <ToggleButton value="analytics" sx={{ textTransform: "none", px: 2 }}>Analytics</ToggleButton>}
                         {!isManager && <ToggleButton value="health" sx={{ textTransform: "none", px: 2 }}>Health</ToggleButton>}
-            {!isManager && <ToggleButton value="uat" sx={{ textTransform: "none", px: 2 }}>Acceptance</ToggleButton>}
+                        {!isManager && <ToggleButton value="uat" sx={{ textTransform: "none", px: 2 }}>Acceptance</ToggleButton>}
+            {!isManager && <ToggleButton value="release" sx={{ textTransform: "none", px: 2 }}>Release</ToggleButton>}
           </ToggleButtonGroup>
         </Stack>
         {view === "queue" && <Button size="small" variant="outlined" onClick={load} sx={btn}>Refresh</Button>}
@@ -861,7 +863,9 @@ export default function RecyclingQueueTab({ canAct: canActProp, mode }) {
       ) : view === "health" ? (
                 <HealthPanel />
       ) : view === "uat" ? (
-        <RecyclingUAT />
+                <RecyclingUAT />
+      ) : view === "release" ? (
+        <RecyclingRelease />
       ) : (
         <>
           <NotificationsPanel />
