@@ -22,7 +22,7 @@ import RepeatIcon      from "@mui/icons-material/Repeat";
 import RefreshIcon     from "@mui/icons-material/Refresh";
 
 // ─── Config ──────────────────────────────────────────────────
-const API = "https://invoice.vjcoverseas.com/api";
+const API = import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api";
 
 const formatPrice = (value) =>
   Number(value || 0).toLocaleString("en-IN", {

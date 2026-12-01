@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import {
   Box, Typography, Grid, Card, CardContent, Button, TextField,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
+  TablePagination,
   Paper, Dialog, DialogTitle, DialogContent, DialogActions,
   MenuItem, Chip, Checkbox, Stack, CircularProgress, Alert,
   FormGroup, FormControlLabel, Select, InputLabel, FormControl,
@@ -34,11 +35,17 @@ import EventIcon from "@mui/icons-material/Event";   // NEW
 import FlagIcon from "@mui/icons-material/Flag";   // NEW
 import AccessTimeIcon from "@mui/icons-material/AccessTime";   // NEW
 import CheckIcon from "@mui/icons-material/Check";   // NEW — Followup "mark done" button
+import DownloadIcon from "@mui/icons-material/Download";
+import FilterListIcon from "@mui/icons-material/FilterList";
 import Switch from "@mui/material/Switch";   // NEW — Client Meeting Mode toggle
 import TeamMonitorTab from "./TeamMonitorTab";   // NEW — Team Monitor tab
 import RecyclingQueueTab from "./RecyclingQueueTab";
 import ContactAttemptTab from "./ContactAttemptTab";
-const API = import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api";
+import WalkInDesk from "./WalkInDesk";
+const API = import.meta.env.VITE_API_URL ||
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
+    ? "http://localhost:5000/api"
+    : "https://invoice.vjcoverseas.com/api");
 // ── Assumption: after login you store the logged-in user's basic info here.
 // If your Login.jsx stores it under a different key / shape, just change
 // this one line below (getCurrentUser) — nothing else needs to change.
@@ -53,6 +60,16 @@ const getCurrentUser = () => {
 const authHeader = () => ({
   Authorization: `Bearer ${localStorage.getItem("vjc_invoice_auth")}`,
 });
+
+const formatExportDateTime = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hour12: true,
+  }).format(date).replace(",", "");
+};
 
 const SOURCES = [
   "Direct Call", "Facebook", "Instagram", "LinkedIn",
@@ -265,6 +282,110 @@ const COUNTRIES = [
 ];
 
 const STATUS_OPTIONS = ["New", "Warm", "Cold", "Prospect", "HOLD", "Pending Agreement", "Closed", "Dead"];
+const BRANCH_OPTIONS = ["Hyderabad", "Bangalore"];
+
+// Country codes with flags for contact number
+const COUNTRY_CODES = [
+  { code: "+91", country: "India", flag: "in" },
+  { code: "+1", country: "USA/Canada", flag: "us" },
+  { code: "+44", country: "UK", flag: "gb" },
+  { code: "+61", country: "Australia", flag: "au" },
+  { code: "+49", country: "Germany", flag: "de" },
+  { code: "+33", country: "France", flag: "fr" },
+  { code: "+39", country: "Italy", flag: "it" },
+  { code: "+34", country: "Spain", flag: "es" },
+  { code: "+31", country: "Netherlands", flag: "nl" },
+  { code: "+41", country: "Switzerland", flag: "ch" },
+  { code: "+46", country: "Sweden", flag: "se" },
+  { code: "+47", country: "Norway", flag: "no" },
+  { code: "+45", country: "Denmark", flag: "dk" },
+  { code: "+358", country: "Finland", flag: "fi" },
+  { code: "+48", country: "Poland", flag: "pl" },
+  { code: "+420", country: "Czech Republic", flag: "cz" },
+  { code: "+36", country: "Hungary", flag: "hu" },
+  { code: "+40", country: "Romania", flag: "ro" },
+  { code: "+359", country: "Bulgaria", flag: "bg" },
+  { code: "+30", country: "Greece", flag: "gr" },
+  { code: "+90", country: "Turkey", flag: "tr" },
+  { code: "+971", country: "UAE", flag: "ae" },
+  { code: "+966", country: "Saudi Arabia", flag: "sa" },
+  { code: "+974", country: "Qatar", flag: "qa" },
+  { code: "+965", country: "Kuwait", flag: "kw" },
+  { code: "+968", country: "Oman", flag: "om" },
+  { code: "+973", country: "Bahrain", flag: "bh" },
+  { code: "+962", country: "Jordan", flag: "jo" },
+  { code: "+961", country: "Lebanon", flag: "lb" },
+  { code: "+964", country: "Iraq", flag: "iq" },
+  { code: "+98", country: "Iran", flag: "ir" },
+  { code: "+994", country: "Azerbaijan", flag: "az" },
+  { code: "+995", country: "Georgia", flag: "ge" },
+  { code: "+374", country: "Armenia", flag: "am" },
+  { code: "+375", country: "Belarus", flag: "by" },
+  { code: "+380", country: "Ukraine", flag: "ua" },
+  { code: "+7", country: "Russia/Kazakhstan", flag: "ru" },
+  { code: "+86", country: "China", flag: "cn" },
+  { code: "+81", country: "Japan", flag: "jp" },
+  { code: "+82", country: "South Korea", flag: "kr" },
+  { code: "+852", country: "Hong Kong", flag: "hk" },
+  { code: "+886", country: "Taiwan", flag: "tw" },
+  { code: "+65", country: "Singapore", flag: "sg" },
+  { code: "+60", country: "Malaysia", flag: "my" },
+  { code: "+66", country: "Thailand", flag: "th" },
+  { code: "+84", country: "Vietnam", flag: "vn" },
+  { code: "+62", country: "Indonesia", flag: "id" },
+  { code: "+63", country: "Philippines", flag: "ph" },
+  { code: "+880", country: "Bangladesh", flag: "bd" },
+  { code: "+94", country: "Sri Lanka", flag: "lk" },
+  { code: "+977", country: "Nepal", flag: "np" },
+  { code: "+92", country: "Pakistan", flag: "pk" },
+  { code: "+93", country: "Afghanistan", flag: "af" },
+  { code: "+95", country: "Myanmar", flag: "mm" },
+  { code: "+855", country: "Cambodia", flag: "kh" },
+  { code: "+856", country: "Laos", flag: "la" },
+  { code: "+975", country: "Bhutan", flag: "bt" },
+  { code: "+960", country: "Maldives", flag: "mv" },
+  { code: "+670", country: "Timor-Leste", flag: "tl" },
+  { code: "+673", country: "Brunei", flag: "bn" },
+  { code: "+678", country: "Vanuatu", flag: "vu" },
+  { code: "+679", country: "Fiji", flag: "fj" },
+  { code: "+685", country: "Samoa", flag: "ws" },
+  { code: "+686", country: "Kiribati", flag: "ki" },
+  { code: "+687", country: "New Caledonia", flag: "nc" },
+  { code: "+689", country: "French Polynesia", flag: "pf" },
+  { code: "+690", country: "Tokelau", flag: "tk" },
+  { code: "+691", country: "Micronesia", flag: "fm" },
+  { code: "+692", country: "Marshall Islands", flag: "mh" },
+  { code: "+850", country: "North Korea", flag: "kp" },
+  { code: "+852", country: "Hong Kong", flag: "hk" },
+  { code: "+853", country: "Macau", flag: "mo" },
+  { code: "+855", country: "Cambodia", flag: "kh" },
+  { code: "+856", country: "Laos", flag: "la" },
+  { code: "+880", country: "Bangladesh", flag: "bd" },
+  { code: "+886", country: "Taiwan", flag: "tw" },
+  { code: "+960", country: "Maldives", flag: "mv" },
+  { code: "+961", country: "Lebanon", flag: "lb" },
+  { code: "+962", country: "Jordan", flag: "jo" },
+  { code: "+963", country: "Syria", flag: "sy" },
+  { code: "+964", country: "Iraq", flag: "iq" },
+  { code: "+965", country: "Kuwait", flag: "kw" },
+  { code: "+966", country: "Saudi Arabia", flag: "sa" },
+  { code: "+967", country: "Yemen", flag: "ye" },
+  { code: "+968", country: "Oman", flag: "om" },
+  { code: "+970", country: "Palestine", flag: "ps" },
+  { code: "+971", country: "UAE", flag: "ae" },
+  { code: "+972", country: "Israel", flag: "il" },
+  { code: "+973", country: "Bahrain", flag: "bh" },
+  { code: "+974", country: "Qatar", flag: "qa" },
+  { code: "+975", country: "Bhutan", flag: "bt" },
+  { code: "+976", country: "Mongolia", flag: "mn" },
+  { code: "+977", country: "Nepal", flag: "np" },
+  { code: "+992", country: "Tajikistan", flag: "tj" },
+  { code: "+993", country: "Turkmenistan", flag: "tm" },
+  { code: "+994", country: "Azerbaijan", flag: "az" },
+  { code: "+995", country: "Georgia", flag: "ge" },
+  { code: "+996", country: "Kyrgyzstan", flag: "kg" },
+  { code: "+998", country: "Uzbekistan", flag: "uz" },
+];
 // Sticky-column layout for the View Enquiry table — Checkbox / Created-Updated /
 // Name / Mobile stay pinned on the left while the remaining columns scroll.
 const STICKY_COL = {
@@ -303,7 +424,9 @@ const chipColor = (status) => {
 const EMPTY_LEAD_FORM = {
   lead_name: "",
   contact_number: "",
+  contact_country_code: "+91", // NEW — default to India
   alternate_contact_number: "",
+  alternate_contact_country_code: "+91", // NEW — default to India
   email: "",
   gender: "",
   source: "",
@@ -600,10 +723,14 @@ function AddEnquiryForm({ onSaved, isChairman }) {
         if (blocking.length > 0 || needsChoice) return;   // NEW — only an active same-service enquiry (or an unanswered choice) stops saving   // NEW — number already exists, do not create a duplicate
     setSaving(true);
     try {
+      const currentUser = getCurrentUser();
+      const userId = currentUser.id || currentUser.userId || currentUser._id;
+      // If not chairman, assign lead directly to the creator (skip round-robin)
+      const directAssignStaffId = !isChairman ? userId : undefined;
       const res = await fetch(`${API}/leads`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeader() },
-               body: JSON.stringify({ ...form, confirm_new_enquiry: choice === "new" }),
+               body: JSON.stringify({ ...form, confirm_new_enquiry: choice === "new", direct_assign_staff_id: directAssignStaffId }),
       });
       const data = await res.json();
       if (data.success) {
@@ -625,7 +752,7 @@ function AddEnquiryForm({ onSaved, isChairman }) {
   return (
     <Card sx={{ width: "100%", borderRadius: 2, boxShadow: 3 }}>
       {/* Breadcrumb-style header bar, matches reference screenshot */}
-      <Box sx={{ bgcolor: "#0f9b8e", color: "#fff", px: 3, py: 1.5, borderRadius: "8px 8px 0 0" }}>
+      <Box sx={{ bgcolor: "#0f9b8e", color: "#fff", px: 3, py: 1.5, borderRadius: "8px 8px 0 0", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <Typography variant="subtitle2" sx={{ opacity: 0.9 }}>
           Lead &raquo; Add Enquiry
         </Typography>
@@ -705,21 +832,105 @@ function AddEnquiryForm({ onSaved, isChairman }) {
                             error={!!errors.contact_number || blocking.length > 0}
               helperText={errors.contact_number || "An active enquiry for this service already exists"}
             >
-              <TextField
-                variant="standard" fullWidth placeholder="Contact Number" sx={boxedFieldSx}
-                value={form.contact_number} onChange={set("contact_number")}
-                InputProps={{ disableUnderline: true }}
-              />
+              <Stack direction="row" spacing={1}>
+                <TextField
+                  select
+                  variant="standard"
+                  sx={{ minWidth: 80, ...boxedFieldSx }}
+                  value={form.contact_country_code}
+                  onChange={set("contact_country_code")}
+                  SelectProps={{ 
+                    displayEmpty: true,
+                    renderValue: (value) => {
+                      const country = COUNTRY_CODES.find(c => c.code === value);
+                      return country ? (
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                          <img
+                            src={`https://flagcdn.com/w40/${country.flag}.png`}
+                            alt={country.country}
+                            style={{ width: 20, height: 14, borderRadius: 1, objectFit: "cover" }}
+                          />
+                          <span>{value}</span>
+                        </Box>
+                      ) : value;
+                    }
+                  }}
+                  InputProps={{ disableUnderline: true }}
+                >
+                  {COUNTRY_CODES.map((c) => (
+                    <MenuItem key={c.code} value={c.code}>
+                      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+                        <img
+                          src={`https://flagcdn.com/w40/${c.flag}.png`}
+                          alt={c.country}
+                          style={{ width: 24, height: 16, borderRadius: 2, objectFit: "cover" }}
+                        />
+                        <Box>
+                          <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.2 }}>{c.country}</Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1 }}>{c.code}</Typography>
+                        </Box>
+                      </Box>
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  variant="standard" fullWidth placeholder="Contact Number" sx={boxedFieldSx}
+                  value={form.contact_number} onChange={set("contact_number")}
+                  InputProps={{ disableUnderline: true }}
+                />
+              </Stack>
             </BoxedField>
           </Grid>
 
           <Grid item xs={12} sm={6} md={4}>
             <BoxedField icon={<PhoneAndroidIcon fontSize="small" />} label="Alternate Contact Number">
-              <TextField
-                variant="standard" fullWidth placeholder="Alternate Contact Number" sx={boxedFieldSx}
-                value={form.alternate_contact_number} onChange={set("alternate_contact_number")}
-                InputProps={{ disableUnderline: true }}
-              />
+              <Stack direction="row" spacing={1}>
+                <TextField
+                  select
+                  variant="standard"
+                  sx={{ minWidth: 80, ...boxedFieldSx }}
+                  value={form.alternate_contact_country_code}
+                  onChange={set("alternate_contact_country_code")}
+                  SelectProps={{ 
+                    displayEmpty: true,
+                    renderValue: (value) => {
+                      const country = COUNTRY_CODES.find(c => c.code === value);
+                      return country ? (
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                          <img
+                            src={`https://flagcdn.com/w40/${country.flag}.png`}
+                            alt={country.country}
+                            style={{ width: 20, height: 14, borderRadius: 1, objectFit: "cover" }}
+                          />
+                          <span>{value}</span>
+                        </Box>
+                      ) : value;
+                    }
+                  }}
+                  InputProps={{ disableUnderline: true }}
+                >
+                  {COUNTRY_CODES.map((c) => (
+                    <MenuItem key={c.code} value={c.code}>
+                      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+                        <img
+                          src={`https://flagcdn.com/w40/${c.flag}.png`}
+                          alt={c.country}
+                          style={{ width: 24, height: 16, borderRadius: 2, objectFit: "cover" }}
+                        />
+                        <Box>
+                          <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.2 }}>{c.country}</Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1 }}>{c.code}</Typography>
+                        </Box>
+                      </Box>
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  variant="standard" fullWidth placeholder="Alternate Contact Number" sx={boxedFieldSx}
+                  value={form.alternate_contact_number} onChange={set("alternate_contact_number")}
+                  InputProps={{ disableUnderline: true }}
+                />
+              </Stack>
             </BoxedField>
           </Grid>
 
@@ -890,8 +1101,6 @@ function AssignEnquiryDialog({ open, onClose, selectedIds, onAssigned }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const BRANCHES = ["Hyderabad", "Bangalore"];
-
   useEffect(() => {
     if (!open) return;
     setBranch(""); setStaffId(""); setStaffList([]);
@@ -967,7 +1176,7 @@ function AssignEnquiryDialog({ open, onClose, selectedIds, onAssigned }) {
                   }
                   renderValue={(v) => v || <em style={{ color: "#9aa4ae" }}>Select Branch</em>}
                 >
-                  {BRANCHES.map((b) => <MenuItem key={b} value={b}>{b}</MenuItem>)}
+                  {BRANCH_OPTIONS.map((b) => <MenuItem key={b} value={b}>{b}</MenuItem>)}
                 </Select>
               </FormControl>
             </Grid>
@@ -1977,7 +2186,10 @@ function FollowupDialog({ open, onClose, lead }) {
     if (!doneRemark.trim()) { alert("Remarks are required"); return; }
     setDoneSaving(true);
     try {
-      const res = await fetch(`${API}/leads/followups/${doneId}/done`, {
+      const completionUrl = doneId.source === "reminder"
+        ? `${API}/leads/reminders/${doneId.id}/dismiss`
+        : `${API}/leads/followups/${doneId.id}/done`;
+      const res = await fetch(completionUrl, {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...authHeader() },
         body: JSON.stringify({ remark: doneRemark.trim() }),
@@ -2163,7 +2375,7 @@ function FollowupDialog({ open, onClose, lead }) {
                 <TableRow><TableCell colSpan={7} align="center" sx={{ py: 3, color: "text.secondary" }}>No followups yet.</TableCell></TableRow>
               )}
               {!loading && pageRows.map((f, i) => (
-                <TableRow key={f.id} sx={f.done ? { bgcolor: "#5cb85c" } : undefined}>
+                <TableRow key={`${f.source || "followup"}-${f.id}`} sx={f.done ? { bgcolor: "#5cb85c" } : undefined}>
                   <TableCell>{(page - 1) * FU_PAGE_SIZE + i + 1}</TableCell>
                                     <TableCell>
                     {f.done ? (
@@ -2173,7 +2385,7 @@ function FollowupDialog({ open, onClose, lead }) {
                     ) : (
                       <IconButton
                         size="small"
-                        onClick={() => { setDoneId(f.id); setDoneRemark(""); }}
+                        onClick={() => { setDoneId({ id: f.id, source: f.source || "followup" }); setDoneRemark(""); }}
                         title="Mark as done"
                         sx={{ width: 34, height: 34, bgcolor: FU_HEADER, color: "#fff", borderRadius: 1, "&:hover": { bgcolor: "#0c7d72" } }}
                       >
@@ -2337,12 +2549,12 @@ function FollowupCalendarDialog({ open, onClose }) {
       onClick={() => openEvent(e)}
       title={`${e.lead_name}${e.remark ? " – " + e.remark : ""}`}
       sx={{
-        bgcolor: FU_CAL, color: "#fff", borderRadius: 0.5, px: 1, py: 0.5, mb: 0.5,
+        bgcolor: e.done ? "#7b8794" : FU_CAL, color: "#fff", borderRadius: 0.5, px: 1, py: 0.5, mb: 0.5,
         fontSize: 13, cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden",
-        textOverflow: "ellipsis", "&:hover": { opacity: 0.9 },
+        textOverflow: "ellipsis", opacity: e.done ? 0.78 : 1, "&:hover": { opacity: 0.9 },
       }}
     >
-      <b>{fmtTime12(e.time, true)}</b> {e.lead_name}{extra}
+      <b>{fmtTime12(e.time, true)}</b> {e.lead_name}{e.done ? " · Completed" : ""}{extra}
     </Box>
   );
 
@@ -2490,19 +2702,64 @@ function FollowupCalendarDialog({ open, onClose }) {
   );
 }
 // ── NEW: Dead Enquiry tab — all leads with status "Dead" ─────────────────
-function DeadEnquiryTab() {
+function DeadEnquiryTab({ filters, setFilters, search, setSearch, filtersOpen, setFiltersOpen }) {
+  const currentUser = getCurrentUser();
+  const isChairman = currentUser.role === "chairman" || currentUser.role === "mis-executive";
   const [leads, setLeads] = useState([]);
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(50);
+  const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const [exporting, setExporting] = useState(false);
   const [fuOpen, setFuOpen] = useState(false);
   const [fuLead, setFuLead] = useState(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [notesLead, setNotesLead] = useState(null);
 
+  useEffect(() => {
+    if (!isChairman) return;
+    fetch(`${API}/auth/employees`, { headers: authHeader() })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) setEmployees(data.employees || []);
+      })
+      .catch(() => {});
+  }, [isChairman]);
+
+  const employeeOptions = employees.length
+    ? employees
+    : [...new Map(leads.filter((lead) => lead.assigned_to != null).map((lead) => [
+        String(lead.assigned_to),
+        { id: lead.assigned_to, name: lead.assigned_to_name || `Employee ${lead.assigned_to}` },
+      ])).values()];
+
+  const buildDeadParams = (includeSearch = false) => {
+    const params = new URLSearchParams({ status: "Dead" });
+    if (filters.dateMode === "range" && filters.startDate && filters.endDate) {
+      params.set("dateFrom", filters.startDate);
+      params.set("dateTo", filters.endDate);
+    } else if (filters.dateMode === "month" && filters.month) {
+      params.set("month", filters.month);
+    }
+    filters.employees.forEach((employeeId) => params.append("employees", employeeId));
+    if (filters.serviceCategory) params.set("serviceCategory", filters.serviceCategory);
+    if (filters.followup && (filters.followup !== "date" || filters.followupDate)) {
+      params.set("followup", filters.followup);
+    }
+    if (filters.followup === "date" && filters.followupDate) {
+      params.set("followupDate", filters.followupDate);
+    }
+    if (filters.branch) params.set("branch", filters.branch);
+    if (filters.source) params.set("source", filters.source);
+    if (filters.department) params.set("department", filters.department);
+    if (includeSearch && search.trim()) params.set("keyword", search.trim());
+    return params;
+  };
+
   const fetchDead = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API}/leads?status=Dead`, { headers: authHeader() });
+      const res = await fetch(`${API}/leads?${buildDeadParams()}`, { headers: authHeader() });
       const data = await res.json();
       if (data.success) setLeads(data.leads || []);
     } catch {
@@ -2512,7 +2769,99 @@ function DeadEnquiryTab() {
     }
   };
 
-  useEffect(() => { fetchDead(); }, []);
+  useEffect(() => { setPage(0); }, [filters, search]);
+  useEffect(() => { fetchDead(); }, [filters]);
+
+  const downloadDeadExcel = async () => {
+    setExporting(true);
+    try {
+      const params = buildDeadParams(true);
+      params.set("includeHistory", "true");
+      const response = await fetch(`${API}/leads?${params}`, { headers: authHeader() });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || "Failed to fetch Dead Enquiries");
+      const rows = data.leads || [];
+      if (!rows.length) {
+        alert("There are no Dead Enquiries matching these filters.");
+        return;
+      }
+      const { default: ExcelJS } = await import("exceljs");
+      const headers = [
+        "id", "lead_name", "contact_number", "alternate_contact_number", "email",
+        "gender", "source", "education_qualification", "work_experience",
+        "work_description", "interested_countries", "service_type", "status",
+        "branch", "created_at", "updated_at", "assigned_at",
+        "last_remark", "latest_feedback", "followup_history",
+        "scheduled_followup_history", "created_by_name",
+        "assigned_by_name", "assigned_to_name",
+      ];
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet("Dead Enquiries", { views: [{ state: "frozen", ySplit: 1 }] });
+      worksheet.addRow(headers);
+      rows.forEach((lead) => {
+        const row = worksheet.addRow(headers.map((header) => {
+          const value = lead[header];
+          if (["created_at", "updated_at", "assigned_at"].includes(header)) return formatExportDateTime(value);
+          return value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+        }));
+        ["followup_history", "scheduled_followup_history"].forEach((header) => {
+          row.getCell(headers.indexOf(header) + 1).alignment = { vertical: "top", wrapText: true };
+        });
+      });
+      worksheet.getRow(1).font = { bold: true };
+      worksheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: headers.length } };
+      worksheet.columns = headers.map((header) => ({
+        header,
+        key: header,
+        width: ["followup_history", "scheduled_followup_history"].includes(header)
+          ? 50
+          : Math.min(Math.max(header.length + 2, 14), 30),
+      }));
+      const blob = new Blob([await workbook.xlsx.writeBuffer()], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "dead_enquiries.xlsx";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch (err) {
+      console.error("Dead Enquiries Excel download error:", err);
+      alert(err.message || "Failed to download Dead Enquiries.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const downloadDeadCsv = async () => {
+    setExporting(true);
+    try {
+      const response = await fetch(`${API}/csv/leads?${buildDeadParams(true)}`, { headers: authHeader() });
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.message || "Failed to download the CSV file");
+      }
+      const blob = await response.blob();
+      if (!blob.size) {
+        alert("There are no Dead Enquiries matching these filters.");
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "dead_enquiries.csv";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch (err) {
+      console.error("Dead Enquiries CSV download error:", err);
+      alert(err.message || "Failed to download Dead Enquiries CSV.");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   // changing status away from Dead sends the lead back to View Enquiry
   const changeStatus = async (leadId, newStatus) => {
@@ -2539,16 +2888,30 @@ function DeadEnquiryTab() {
       l.contact_number?.toLowerCase().includes(q)
     );
   });
+  const visibleDeadLeads = shown.slice(page * rowsPerPage, (page + 1) * rowsPerPage);
 
   return (
     <>
-      <Box sx={{ display: "flex", gap: 2, mb: 2, alignItems: "center", flexWrap: "wrap" }}>
+      <Box sx={{
+        display: "flex",
+        gap: 1.5,
+        mb: 2,
+        px: { xs: 1.5, md: 2 },
+        py: 1.5,
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "space-between",
+        bgcolor: "#fff",
+        border: "1px solid #e2e8f0",
+        borderRadius: 2,
+      }}>
+        <Box sx={{ display: "flex", gap: 1.25, flex: "1 1 auto", flexWrap: "wrap", alignItems: "center" }}>
         <TextField
           size="small"
           placeholder="Search Name / Email / Mobile"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          sx={{ width: 260 }}
+          sx={{ width: { xs: "100%", sm: 300 }, maxWidth: "100%", bgcolor: "#fff" }}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
@@ -2557,10 +2920,63 @@ function DeadEnquiryTab() {
             ),
           }}
         />
-        <Typography variant="body2" color="text.secondary" sx={{ ml: "auto" }}>
-          Total Number of Records - {shown.length}
-        </Typography>
+
+        <Button
+          variant="outlined"
+          size="small"
+          startIcon={<FilterListIcon />}
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((open) => !open)}
+          sx={{
+            minHeight: 40,
+            px: 1.75,
+            textTransform: "none",
+            borderColor: filtersOpen ? "#0f9b8e" : "#cbd5e1",
+            color: filtersOpen ? "#087f75" : "#334155",
+            bgcolor: filtersOpen ? "#effaf8" : "#fff",
+          }}
+        >
+          {filtersOpen ? "Hide filters" : "Filters"}
+        </Button>
+        </Box>
+
+        {!loading && (
+          <TablePagination
+            component="div"
+            count={shown.length}
+            page={page}
+            onPageChange={(_, nextPage) => setPage(nextPage)}
+            rowsPerPage={rowsPerPage}
+            onRowsPerPageChange={(event) => {
+              setRowsPerPage(Number(event.target.value));
+              setPage(0);
+            }}
+            rowsPerPageOptions={[25, 50, 100]}
+            sx={{
+              ml: "auto",
+              width: { xs: "100%", lg: "auto" },
+              border: 0,
+              flex: "0 0 auto",
+              "& .MuiTablePagination-toolbar": { minHeight: 40, p: 0, justifyContent: { xs: "space-between", lg: "flex-end" } },
+              "& .MuiTablePagination-selectLabel, & .MuiTablePagination-displayedRows": { color: "#64748b", fontSize: 12, m: 0 },
+              "& .MuiTablePagination-actions": { ml: 0.5 },
+            }}
+          />
+        )}
       </Box>
+
+      {filtersOpen && (
+        <Box sx={{ mb: 2, p: { xs: 2, md: 2.5 }, border: "1px solid #e2e8f0", borderRadius: 2, bgcolor: "#fff", boxShadow: "0 2px 8px rgba(15, 23, 42, 0.04)" }}>
+          <LeadFiltersForm
+            filters={filters}
+            onChange={setFilters}
+            employeeOptions={employeeOptions}
+            isChairman={isChairman}
+            showClear
+            fixedDead
+          />
+        </Box>
+      )}
 
       {loading ? (
         <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}><CircularProgress /></Box>
@@ -2588,7 +3004,7 @@ function DeadEnquiryTab() {
                   </TableCell>
                 </TableRow>
               )}
-              {shown.map((lead) => (
+              {visibleDeadLeads.map((lead) => (
                 <TableRow key={lead.id} sx={{ bgcolor: statusRowColor("Dead") }}>
                   <TableCell align="center">
                     <IconButton
@@ -2657,18 +3073,223 @@ function DeadEnquiryTab() {
   );
 }
 
+function LeadFiltersForm({ filters, onChange, employeeOptions, isChairman, search, onSearchChange, showClear, showSearch = false, includeDead = false, fixedDead = false }) {
+  const setField = (field) => (event) => onChange((prev) => ({ ...prev, [field]: event.target.value }));
+  const clearFilters = () => onChange({
+    dateMode: "all",
+    startDate: "",
+    endDate: "",
+    month: new Date().toISOString().slice(0, 7),
+    statuses: [],
+    employees: [],
+    serviceCategory: "",
+    followup: "",
+    followupDate: "",
+    branch: "",
+    source: "",
+    department: "",
+  });
+
+  return (
+    <Box sx={{ display: "grid", gap: 2 }}>
+      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
+        <Box>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "#1e293b" }}>
+            Filter enquiries
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Narrow results using any combination of the filters below.
+          </Typography>
+        </Box>
+        {showClear && (
+          <Button size="small" onClick={clearFilters} sx={{ fontWeight: 600, textTransform: "none" }}>
+            Clear filters
+          </Button>
+        )}
+      </Box>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(3, minmax(0, 1fr))" },
+          gap: 1.5,
+          "& .MuiOutlinedInput-root": { borderRadius: 1.5, bgcolor: "#fff" },
+          "& .MuiFormLabel-root": { color: "#64748b" },
+        }}
+      >
+      {showSearch && (
+        <TextField
+          size="small"
+          label="Search leads"
+          placeholder="Name / Email / Mobile"
+          value={search}
+          onChange={(event) => onSearchChange(event.target.value)}
+        />
+      )}
+      <FormControl size="small" fullWidth>
+        <InputLabel id="lead-date-mode-label">Created</InputLabel>
+        <Select labelId="lead-date-mode-label" label="Created" value={filters.dateMode} onChange={setField("dateMode")}>
+          <MenuItem value="all">All dates</MenuItem>
+          <MenuItem value="range">Date range</MenuItem>
+          <MenuItem value="month">Month</MenuItem>
+        </Select>
+      </FormControl>
+      {filters.dateMode === "range" && (
+        <>
+          <Box>
+            <Typography variant="caption" display="block">Start Date</Typography>
+            <TextField
+              fullWidth
+              size="small"
+              type="date"
+              inputProps={{ "aria-label": "Start Date" }}
+              value={filters.startDate}
+              onChange={setField("startDate")}
+            />
+          </Box>
+          <Box>
+            <Typography variant="caption" display="block">End Date</Typography>
+            <TextField
+              fullWidth
+              size="small"
+              type="date"
+              inputProps={{ "aria-label": "End Date" }}
+              value={filters.endDate}
+              onChange={setField("endDate")}
+            />
+          </Box>
+        </>
+      )}
+      {filters.dateMode === "month" && (
+        <Box>
+          <Typography variant="caption" display="block">Month</Typography>
+          <TextField
+            fullWidth
+            size="small"
+            type="month"
+            inputProps={{ "aria-label": "Month" }}
+            value={filters.month}
+            onChange={setField("month")}
+          />
+        </Box>
+      )}
+      <TextField select size="small" label="Branch" value={filters.branch} onChange={setField("branch")}>
+        <MenuItem value="">All branches</MenuItem>
+        {BRANCH_OPTIONS.map((branch) => <MenuItem key={branch} value={branch}>{branch}</MenuItem>)}
+      </TextField>
+      <TextField select size="small" label="Source" value={filters.source} onChange={setField("source")}>
+        <MenuItem value="">All sources</MenuItem>
+        {SOURCES.map((source) => <MenuItem key={source} value={source}>{source}</MenuItem>)}
+      </TextField>
+      <TextField select size="small" label="Department" value={filters.department} onChange={setField("department")}>
+        <MenuItem value="">All departments</MenuItem>
+        {DEPARTMENTS.map(({ label }) => <MenuItem key={label} value={label}>{label}</MenuItem>)}
+      </TextField>
+      {fixedDead ? (
+        <TextField size="small" label="Status" value="Dead" disabled />
+      ) : (
+        <FormControl size="small" fullWidth>
+          <InputLabel id="lead-status-filter-label">Statuses</InputLabel>
+          <Select
+            multiple
+            labelId="lead-status-filter-label"
+            label="Statuses"
+            value={filters.statuses}
+            onChange={setField("statuses")}
+            renderValue={(selected) => selected.length ? selected.join(", ") : "All statuses"}
+          >
+            {STATUS_OPTIONS.filter((status) => includeDead || status !== "Dead").map((status) => (
+              <MenuItem key={status} value={status}>
+                <Checkbox checked={filters.statuses.includes(status)} />
+                {status}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      )}
+      {isChairman && (
+        <FormControl size="small" fullWidth>
+          <InputLabel id="lead-employee-filter-label">Employees</InputLabel>
+          <Select
+            multiple
+            labelId="lead-employee-filter-label"
+            label="Employees"
+            value={filters.employees}
+            onChange={setField("employees")}
+            renderValue={(selected) => selected.length ? `${selected.length} selected` : "All employees"}
+          >
+            {employeeOptions.map((employee) => (
+              <MenuItem key={employee.id} value={String(employee.id)}>
+                <Checkbox checked={filters.employees.includes(String(employee.id))} />
+                {employee.name || employee.email || `Employee ${employee.id}`}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      )}
+      <TextField select size="small" label="Service" value={filters.serviceCategory} onChange={setField("serviceCategory")}>
+        <MenuItem value="">All services</MenuItem>
+        <MenuItem value="study">Study</MenuItem>
+        <MenuItem value="immigration">Immigration</MenuItem>
+      </TextField>
+      <TextField select size="small" label="Follow-up" value={filters.followup} onChange={setField("followup")}>
+        <MenuItem value="">All</MenuItem>
+        <MenuItem value="with">Has follow-up</MenuItem>
+        <MenuItem value="without">No follow-up</MenuItem>
+        <MenuItem value="date">Follow-up date</MenuItem>
+      </TextField>
+      {filters.followup === "date" && (
+        <Box>
+          <Typography variant="caption" display="block">Follow-up Date</Typography>
+          <TextField
+            fullWidth
+            size="small"
+            type="date"
+            inputProps={{ "aria-label": "Follow-up Date" }}
+            value={filters.followupDate}
+            onChange={setField("followupDate")}
+          />
+        </Box>
+      )}
+      </Box>
+    </Box>
+  );
+}
+
 // ── Main Lead Management Page ────────────────────────────────────────────
 function LeadManagement() {
   const currentUser = getCurrentUser();
   const isChairman = currentUser.role === "chairman" || currentUser.role === "mis-executive";
 
   const [leads, setLeads] = useState([]);
+  const [totalLeadCount, setTotalLeadCount] = useState(0);
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(50);
+  const [exportEmployees, setExportEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState(0); // 0 = Add Enquiry, 1 = View Enquiry
+  const [tab, setTab] = useState(() => {
+    const openWalkIn = localStorage.getItem("vjc_open_leads_tab") === "walk-in";
+    if (openWalkIn) localStorage.removeItem("vjc_open_leads_tab");
+    return openWalkIn ? 6 : 0;
+  }); // 0 = Add Enquiry, 1 = View Enquiry
   const [inMeeting, setInMeeting] = useState(false); // NEW — drives the "In meeting" banner
   const [assignOpen, setAssignOpen] = useState(false);  const [selectedIds, setSelectedIds] = useState([]);
-const [statusFilter, setStatusFilter] = useState("All");
+  const [leadFilters, setLeadFilters] = useState({
+    dateMode: "all",
+    startDate: "",
+    endDate: "",
+    month: new Date().toISOString().slice(0, 7),
+    statuses: [],
+    employees: [],
+    serviceCategory: "",
+    followup: "",
+    followupDate: "",
+    branch: "",
+    source: "",
+    department: "",
+  });
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [excelDialogOpen, setExcelDialogOpen] = useState(false);
   const [search, setSearch] = useState(""); // Name / Email / Mobile search — client-side filter
   const [followupOpen, setFollowupOpen] = useState(false);   // NEW
   const [followupLead, setFollowupLead] = useState(null);    // NEW
@@ -2676,15 +3297,70 @@ const [statusFilter, setStatusFilter] = useState("All");
     const [notesOpen, setNotesOpen] = useState(false);
     //   const [notesOpen, setNotesOpen] = useState(false);
   const [notesLead, setNotesLead] = useState(null);
+  const [downloading, setDownloading] = useState(false);
+
+  useEffect(() => {
+    const openWalkIn = () => {
+      localStorage.removeItem("vjc_open_leads_tab");
+      setTab(6);
+    };
+    window.addEventListener("vjc-open-walkin", openWalkIn);
+    return () => window.removeEventListener("vjc-open-walkin", openWalkIn);
+  }, []);
+
+  useEffect(() => {
+    fetch(`${API}/auth/employees`, { headers: authHeader() })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) setExportEmployees(data.employees || []);
+      })
+      .catch(() => {});
+  }, []);
+
+  const exportEmployeeOptions = exportEmployees.length
+    ? exportEmployees
+    : [...new Map(leads.filter(lead => lead.assigned_to != null).map(lead => [
+        String(lead.assigned_to),
+        { id: lead.assigned_to, name: lead.assigned_to_name || `Employee ${lead.assigned_to}` }
+      ])).values()];
+
+  const buildLeadFilterParams = (includeSearch = false) => {
+    const params = new URLSearchParams();
+    if (leadFilters.dateMode === "range" && leadFilters.startDate && leadFilters.endDate) {
+      params.set("dateFrom", leadFilters.startDate);
+      params.set("dateTo", leadFilters.endDate);
+    } else if (leadFilters.dateMode === "month" && leadFilters.month) {
+      params.set("month", leadFilters.month);
+    }
+    leadFilters.statuses.forEach((status) => params.append("statuses", status));
+    leadFilters.employees.forEach((employeeId) => params.append("employees", employeeId));
+    if (leadFilters.serviceCategory) params.set("serviceCategory", leadFilters.serviceCategory);
+    if (leadFilters.followup && (leadFilters.followup !== "date" || leadFilters.followupDate)) {
+      params.set("followup", leadFilters.followup);
+    }
+    if (leadFilters.followup === "date" && leadFilters.followupDate) {
+      params.set("followupDate", leadFilters.followupDate);
+    }
+    if (leadFilters.branch) params.set("branch", leadFilters.branch);
+    if (leadFilters.source) params.set("source", leadFilters.source);
+    if (leadFilters.department) params.set("department", leadFilters.department);
+    if ((includeSearch || search.trim()) && search.trim()) params.set("keyword", search.trim());
+    return params;
+  };
 
   const fetchLeads = async () => {
     try {
       setLoading(true);
-      const params = new URLSearchParams();
-      if (statusFilter !== "All") params.append("status", statusFilter);
+      const params = buildLeadFilterParams();
+      params.set("excludeDead", "true");
+      params.set("page", String(page));
+      params.set("limit", String(rowsPerPage));
       const res = await fetch(`${API}/leads?${params}`, { headers: authHeader() });
       const data = await res.json();
-      if (data.success) setLeads(data.leads);
+      if (data.success) {
+        setLeads(data.leads || []);
+        setTotalLeadCount(data.total || 0);
+      }
       else setError(data.message || "Failed to load leads");
     } catch {
       setError("Unable to connect to backend server!");
@@ -2693,7 +3369,8 @@ const [statusFilter, setStatusFilter] = useState("All");
     }
   };
 
-  useEffect(() => { fetchLeads(); }, [statusFilter]);
+  useEffect(() => { setPage(0); }, [leadFilters, search]);
+  useEffect(() => { fetchLeads(); }, [leadFilters, page, rowsPerPage, search]);
 
   const toggleSelect = (id) => {
     setSelectedIds((prev) =>
@@ -2702,7 +3379,12 @@ const [statusFilter, setStatusFilter] = useState("All");
   };
 
   const toggleSelectAll = () => {
-    setSelectedIds(selectedIds.length === filteredLeads.length ? [] : filteredLeads.map((l) => l.id));
+    const pageIds = filteredLeads.map((lead) => lead.id);
+    setSelectedIds((previous) =>
+      pageIds.every((id) => previous.includes(id))
+        ? previous.filter((id) => !pageIds.includes(id))
+        : [...new Set([...previous, ...pageIds])]
+    );
   };
 
   // Opens the full profile-history page in a NEW TAB, same layout as
@@ -2728,6 +3410,84 @@ const [statusFilter, setStatusFilter] = useState("All");
     }
   };
 
+  const downloadLeadsExcel = async () => {
+    setDownloading(true);
+    try {
+      const params = buildLeadFilterParams(true);
+      params.set("includeHistory", "true");
+      const response = await fetch(`${API}/leads?${params}`, { headers: authHeader() });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to fetch leads for Excel export");
+      }
+      const exportLeads = data.leads || [];
+      if (!exportLeads.length) {
+        alert("There are no leads matching the current filters.");
+        return;
+      }
+      const { default: ExcelJS } = await import('exceljs');
+      const headers = [
+        'id', 'lead_name', 'contact_number', 'alternate_contact_number', 'email',
+        'gender', 'source', 'education_qualification', 'work_experience',
+        'work_description', 'interested_countries', 'service_type', 'status',
+        'branch', 'created_at', 'updated_at', 'assigned_at',
+        'last_remark', 'latest_feedback', 'followup_history',
+        'scheduled_followup_history',
+        'created_by_name',
+        'assigned_by_name', 'assigned_to_name'
+      ];
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet('Leads', { views: [{ state: 'frozen', ySplit: 1 }] });
+      worksheet.addRow(headers);
+      exportLeads.forEach((lead) => {
+        const row = worksheet.addRow(headers.map((header) => {
+          const value = lead[header];
+          if (value === null || value === undefined) return '';
+          if (['created_at', 'updated_at', 'assigned_at'].includes(header)) return formatExportDateTime(value);
+          return typeof value === 'object' ? JSON.stringify(value) : String(value);
+        }));
+        ['followup_history', 'scheduled_followup_history'].forEach((header) => {
+          row.getCell(headers.indexOf(header) + 1).alignment = { vertical: 'top', wrapText: true };
+        });
+      });
+      const headerRow = worksheet.getRow(1);
+      headerRow.font = { bold: true };
+      headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8EEF7' } };
+      headerRow.alignment = { vertical: 'middle' };
+      worksheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: headers.length } };
+      worksheet.columns = headers.map((header) => ({
+        header,
+        key: header,
+        width: ['followup_history', 'scheduled_followup_history'].includes(header)
+          ? 50
+          : Math.min(Math.max(header.length + 2, 14), 30),
+      }));
+      const workbookBuffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([workbookBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+
+      const filename = leadFilters.dateMode === "month"
+        ? `leads_${leadFilters.month}.xlsx`
+        : leadFilters.dateMode === "range" && leadFilters.startDate && leadFilters.endDate
+          ? `leads_${leadFilters.startDate}_to_${leadFilters.endDate}.xlsx`
+          : "leads.xlsx";
+
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      setExcelDialogOpen(false);
+
+    } catch (err) {
+      console.error('Download Error:', err);
+      alert(err.message || 'Failed to create the Excel file.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   // Client-side search — filters by Name / Email / Mobile, matches the "Search Customers" bar style
     const filteredLeads = leads.filter((l) => {
     if (l.status === "Dead") return false;   // NEW — Dead leads live in the Dead Enquiry tab
@@ -2739,40 +3499,74 @@ const [statusFilter, setStatusFilter] = useState("All");
       l.contact_number?.toLowerCase().includes(q)
     );
   });
+  const visibleLeads = filteredLeads;
 
   return (
-    <Box>
-      <Typography variant="h4" fontWeight="bold" sx={{ mb: 2 }}>Lead Management</Typography>
+    <Box sx={{ width: "100%", minWidth: 0, pb: 3 }}>
+      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: { xs: "flex-start", md: "center" }, gap: 2, flexWrap: "wrap", mb: 2.5 }}>
+        <Box>
+          <Typography variant="h4" fontWeight={750} sx={{ color: "#172b4d", letterSpacing: "-0.03em", fontSize: { xs: 26, md: 30 } }}>Lead Management</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Manage enquiries, assignments and customer follow-ups</Typography>
+        </Box>
+        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
+          {!isChairman && <ClientMeetingToggle onModeChange={setInMeeting} />}
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={<EventIcon fontSize="small" />}
+            onClick={() => setCalendarOpen(true)}
+            sx={{ minHeight: 38, px: 1.75, textTransform: "none", fontWeight: 600, color: "#fff", bgcolor: "#0f9b8e", boxShadow: "none", "&:hover": { bgcolor: "#0c7d72", boxShadow: "none" } }}
+          >
+            Calendar
+          </Button>
+          {tab !== 5 && (
+            <Button
+              variant="outlined"
+              size="small"
+              onClick={() => setTab(8)}
+              sx={{ minHeight: 38, px: 1.75, textTransform: "none", fontWeight: 600, color: "#087f75", borderColor: "#9bd8d2", bgcolor: "#f2fbfa", "&:hover": { bgcolor: "#e6f7f5", borderColor: "#56b8ae" } }}
+            >
+              Walk-In
+            </Button>
+          )}
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={<DownloadIcon fontSize="small" />}
+            onClick={() => setExcelDialogOpen(true)}
+            disabled={downloading}
+            sx={{ minHeight: 38, px: 1.75, textTransform: "none", fontWeight: 600, bgcolor: "#f5820c", boxShadow: "none", "&:hover": { bgcolor: "#e67300", boxShadow: "none" } }}
+          >
+            {downloading ? "Preparing Excel..." : "Download Excel"}
+          </Button>
+          <ReminderBell />
+          {isChairman && <ChairmanAssignmentFeed />}
+        </Stack>
+      </Box>
 
       <AssignmentDesktopNotifier />
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 3, borderBottom: "1px solid #e0e0e0" }}>
-                <Tabs
+      <Paper elevation={0} sx={{ mb: 2.5, border: "1px solid #e2e8f0", borderRadius: 2, overflow: "hidden", bgcolor: "#fff" }}>
+        <Box sx={{ px: { xs: 1, md: 1.5 }, borderBottom: "1px solid #e8edf3", bgcolor: "#fbfcfe", overflowX: "auto" }}>
+          <Tabs
           value={tab}
           onChange={(_, v) => setTab(v)}
-          sx={{ borderBottom: "none" }}
-        >
-          <Tab label="Add Enquiry" />
-          <Tab label="View Enquiry" />
-                    {isChairman && <Tab label="Departments" />}
-          {isChairman && <Tab label="Pending Assignment" />}
+          variant="scrollable"
+          scrollButtons="auto"
+          allowScrollButtonsMobile
+          sx={{ minHeight: 50, "& .MuiTab-root": { minHeight: 50, px: 2, textTransform: "none", fontSize: 13, fontWeight: 600, color: "#64748b" }, "& .Mui-selected": { color: "#0f766e" }, "& .MuiTabs-indicator": { height: 3, borderRadius: "3px 3px 0 0", bgcolor: "#0f9b8e" } }}
+          >
+          <Tab label="Add Enquiry" value={0} />
+          <Tab label="Walk-In" value={8} />
+          <Tab label="View Enquiry" value={1} />
+          {isChairman && <Tab label="Departments" value={2} />}
+          {isChairman && <Tab label="Pending Assignment" value={3} />}
           <Tab label="Lead Monitor" value={4} />
                     <Tab label="Dead Enquiry" value={5} />
                     {isChairman && <Tab label="Recycling Queue" value={6} />}
           <Tab label="Log Attempt" value={7} />
-                  </Tabs>
-        <Stack direction="row" spacing={1} alignItems="center">
-          {!isChairman && <ClientMeetingToggle onModeChange={setInMeeting} />}          {isChairman && <ChairmanAssignmentFeed />}
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<EventIcon fontSize="small" />}
-            onClick={() => setCalendarOpen(true)}
-            sx={{ textTransform: "none", color: "#fff", bgcolor: "#0f9b8e", borderColor: "#0f9b8e", "&:hover": { bgcolor: "#0c7d72", borderColor: "#0c7d72" } }}
-          >
-            Calendar
-          </Button>
-          <ReminderBell />        </Stack>
-      </Box>
+          </Tabs>
+        </Box>
+      </Paper>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {inMeeting && (
         <Alert severity="warning" sx={{ mb: 2 }}>
@@ -2800,20 +3594,44 @@ const [statusFilter, setStatusFilter] = useState("All");
       {/* ── Tab 4: Team Monitor (chairman / mis-executive only) ── */}
       {tab === 4 && <TeamMonitorTab onGoPending={isChairman ? () => setTab(3) : undefined} onGoView={() => setTab(1)} />}
       {/* NEW — Tab 5: Dead Enquiry (chairman + employee) */}
-      {tab === 5 && <DeadEnquiryTab />}
-            {tab === 6 && isChairman && <RecyclingQueueTab canAct={currentUser.role === "chairman"} />}
+      {tab === 5 && (
+        <DeadEnquiryTab
+          filters={leadFilters}
+          setFilters={setLeadFilters}
+          search={search}
+          setSearch={setSearch}
+          filtersOpen={filtersOpen}
+          setFiltersOpen={setFiltersOpen}
+        />
+      )}
+
+      {tab === 6 && isChairman && <RecyclingQueueTab canAct={currentUser.role === "chairman"} />}
       {tab === 7 && <ContactAttemptTab />}
+      {tab === 8 && <WalkInDesk onSaved={fetchLeads} />}
 
       {/* ── Tab 1: View Enquiry ── */}
       {tab === 1 && (
       <>
-      <Box sx={{ display: "flex", gap: 2, mb: 2, flexWrap: "wrap", alignItems: "center" }}>
+      <Box sx={{
+        display: "flex",
+        gap: 1.5,
+        mb: 2,
+        px: { xs: 1.5, md: 2 },
+        py: 1.5,
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "space-between",
+        bgcolor: "#fff",
+        border: "1px solid #e2e8f0",
+        borderRadius: 2,
+      }}>
+        <Box sx={{ display: "flex", gap: 1.25, flex: "1 1 auto", flexWrap: "wrap", alignItems: "center" }}>
         <TextField
           size="small"
           placeholder="Search Name / Email / Mobile"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          sx={{ width: 260 }}
+          sx={{ width: { xs: "100%", sm: 300 }, maxWidth: "100%", bgcolor: "#fff" }}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
@@ -2823,26 +3641,83 @@ const [statusFilter, setStatusFilter] = useState("All");
           }}
         />
 
-        <TextField select label="Status" size="small" value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)} sx={{ width: 180 }}>
-          <MenuItem value="All">All</MenuItem>
-          {STATUS_OPTIONS.filter((s) => s !== "Dead").map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
-        </TextField>
+        <Button
+          variant="outlined"
+          size="small"
+          startIcon={<FilterListIcon />}
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((open) => !open)}
+          sx={{
+            minHeight: 40,
+            px: 1.75,
+            textTransform: "none",
+            borderColor: filtersOpen ? "#0f9b8e" : "#cbd5e1",
+            color: filtersOpen ? "#087f75" : "#334155",
+            bgcolor: filtersOpen ? "#effaf8" : "#fff",
+          }}
+        >
+          {filtersOpen ? "Hide filters" : "Filters"}
+        </Button>
 
         {isChairman && (
           <Button
             variant="outlined"
+            size="small"
             disabled={selectedIds.length === 0}
             onClick={() => setAssignOpen(true)}
+            sx={{
+              minHeight: 40,
+              px: 2,
+              textTransform: "none",
+              fontWeight: 600,
+              borderColor: selectedIds.length ? "#0f9b8e" : "#d5dbe5",
+              color: selectedIds.length ? "#fff" : "#94a3b8",
+              bgcolor: selectedIds.length ? "#0f9b8e" : "#f8fafc",
+              "&:hover": { bgcolor: selectedIds.length ? "#0c7d72" : "#f8fafc", borderColor: selectedIds.length ? "#0c7d72" : "#d5dbe5" },
+            }}
           >
             Assign Enquiry {selectedIds.length > 0 && `(${selectedIds.length})`}
           </Button>
         )}
+        </Box>
 
-        <Typography variant="body2" color="text.secondary" sx={{ ml: "auto" }}>
-          Total Number of Records - {filteredLeads.length}
-        </Typography>
+        {!loading && (
+          <TablePagination
+            component="div"
+            count={totalLeadCount}
+            page={page}
+            onPageChange={(_, nextPage) => setPage(nextPage)}
+            rowsPerPage={rowsPerPage}
+            onRowsPerPageChange={(event) => {
+              setRowsPerPage(Number(event.target.value));
+              setPage(0);
+            }}
+            rowsPerPageOptions={[25, 50, 100]}
+            sx={{
+              ml: "auto",
+              width: { xs: "100%", lg: "auto" },
+              border: 0,
+              flex: "0 0 auto",
+              "& .MuiTablePagination-toolbar": { minHeight: 40, p: 0, justifyContent: { xs: "space-between", lg: "flex-end" } },
+              "& .MuiTablePagination-selectLabel, & .MuiTablePagination-displayedRows": { color: "#64748b", fontSize: 12, m: 0 },
+              "& .MuiTablePagination-actions": { ml: 0.5 },
+            }}
+          />
+        )}
       </Box>
+
+      {filtersOpen && (
+        <Box sx={{ mb: 2, p: { xs: 2, md: 2.5 }, border: "1px solid #e2e8f0", borderRadius: 2, bgcolor: "#fff", boxShadow: "0 2px 8px rgba(15, 23, 42, 0.04)" }}>
+          <LeadFiltersForm
+            filters={leadFilters}
+            onChange={setLeadFilters}
+            employeeOptions={exportEmployeeOptions}
+            isChairman={isChairman}
+            showClear
+            includeDead
+          />
+        </Box>
+      )}
 
       {loading ? (
         <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
@@ -2855,7 +3730,8 @@ const [statusFilter, setStatusFilter] = useState("All");
   sx={{
     borderRadius: 2,
     boxShadow: "none",
-    border: "1px solid #e0e0e0",
+    border: "1px solid #e2e8f0",
+    overflowX: "auto",
   }}
 >
           <Table
@@ -2866,17 +3742,28 @@ const [statusFilter, setStatusFilter] = useState("All");
     borderCollapse: "separate",
     borderSpacing: 0,
    "& .MuiTableCell-root": {
-  borderRight: "1px solid #c4c4c4",
-  borderBottom: "1px solid #c4c4c4",
+  borderRight: "0 !important",
+  borderBottom: "1px solid #e8edf3",
+  px: 1.5,
+  py: 1.25,
+  fontSize: 13,
 },
+"& .MuiTableBody-root .MuiTableRow-root:hover": { bgcolor: "#f8fbff" },
 "& .MuiTableHead-root .MuiTableCell-root": {
-  borderBottom: "none",
+  borderBottom: "1px solid #e2e8f0",
+  bgcolor: "#f8fafc",
+  color: "#475569",
+  fontWeight: 700,
+  fontSize: 12,
+  py: 1.5,
+  textTransform: "uppercase",
+  letterSpacing: "0.035em",
 },
   }}
 >
            <TableHead
   sx={{
-    bgcolor: "#f5f5f5",
+    bgcolor: "#f8fafc",
     
     "& th": {
       borderTop: "none",
@@ -2896,7 +3783,7 @@ const [statusFilter, setStatusFilter] = useState("All");
         borderBottom: "none",
       }}
     >    <Checkbox
-                    checked={filteredLeads.length > 0 && selectedIds.length === filteredLeads.length}
+                    checked={filteredLeads.length > 0 && filteredLeads.every((lead) => selectedIds.includes(lead.id))}
                     onChange={toggleSelectAll}
                   />
                 </TableCell>
@@ -2934,7 +3821,7 @@ const [statusFilter, setStatusFilter] = useState("All");
                   </TableCell>
                 </TableRow>
               )}
-              {filteredLeads.map((lead) => (
+              {visibleLeads.map((lead) => (
                 <TableRow key={lead.id} sx={{ bgcolor: statusRowColor(lead.status) }}>
 <TableCell
                     padding="none"
@@ -3137,6 +4024,22 @@ const [statusFilter, setStatusFilter] = useState("All");
           </Table>
         </TableContainer>
       )}
+
+      {!loading && (
+        <TablePagination
+          component="div"
+          count={totalLeadCount}
+          page={page}
+          onPageChange={(_, nextPage) => setPage(nextPage)}
+          rowsPerPage={rowsPerPage}
+          onRowsPerPageChange={(event) => {
+            setRowsPerPage(Number(event.target.value));
+            setPage(0);
+          }}
+          rowsPerPageOptions={[25, 50, 100]}
+          sx={{ mt: 1.25, border: "1px solid #e2e8f0", borderRadius: 2, bgcolor: "#fff", "& .MuiTablePagination-toolbar": { minHeight: 48, px: 1.5 }, "& .MuiTablePagination-selectLabel, & .MuiTablePagination-displayedRows": { color: "#64748b", fontSize: 13 } }}
+        />
+      )}
       </>
       )}
 
@@ -3164,6 +4067,38 @@ const [statusFilter, setStatusFilter] = useState("All");
         open={calendarOpen}
         onClose={() => setCalendarOpen(false)}
       />
+
+      <Dialog open={excelDialogOpen} onClose={() => setExcelDialogOpen(false)} maxWidth="md" fullWidth>
+        <DialogTitle>Download Leads Excel</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Combine any filters. Leave a field unselected to include all matching leads.
+          </Typography>
+          <LeadFiltersForm
+            filters={leadFilters}
+            onChange={setLeadFilters}
+            employeeOptions={exportEmployeeOptions}
+            isChairman={isChairman}
+            search={search}
+            onSearchChange={setSearch}
+            showClear
+            showSearch
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setExcelDialogOpen(false)}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={downloadLeadsExcel}
+            disabled={downloading}
+            startIcon={<DownloadIcon />}
+            sx={{ bgcolor: "#F5820C", "&:hover": { bgcolor: "#e67300" } }}
+          >
+            {downloading ? "Preparing Excel..." : "Download Excel"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
     </Box>
   );
 }

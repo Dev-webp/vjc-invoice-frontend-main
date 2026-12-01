@@ -258,24 +258,27 @@ function ControlPanel({ onOpenQueue }) {
   if (error) return <Alert severity="error">{error}</Alert>;
   return (
     <Box>
-      <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
-        <Typography variant="body2" color="text.secondary">Click a card to see the leads. Auto-Recycle Pending and Exceptions open the queue where you can act.</Typography>
-        <FormControl size="small" sx={{ minWidth: 150 }}>
+      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: { xs: "stretch", md: "center" }, gap: 2, flexWrap: "wrap", mb: 2 }}>
+        <Box>
+          <Typography variant="subtitle1" fontWeight={700} sx={{ color: "#172b4d" }}>Lead Control overview</Typography>
+          <Typography variant="body2" color="text.secondary">Select a metric to inspect its leads. Pending and exception cards open the action queue.</Typography>
+        </Box>
+        <FormControl size="small" sx={{ minWidth: 170, bgcolor: "#fff" }}>
           <InputLabel>Period</InputLabel>
           <Select label="Period" value={days} onChange={(e) => setDays(e.target.value)}>
             {[7, 30, 90].map((d) => <MenuItem key={d} value={d}>Last {d} days</MenuItem>)}
           </Select>
         </FormControl>
-      </Stack>
+      </Box>
       {!data ? <Box sx={{ p: 4, textAlign: "center" }}><CircularProgress size={28} /></Box> : (
-        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 2 }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))" }, gap: 1.75 }}>
           {CARD_DEFS.map(([key, label, hint, color]) => (
-            <Card key={key} variant="outlined" sx={{ borderColor: color, borderWidth: 2 }}>
-              <CardActionArea onClick={() => open(key, label)}>
-                <CardContent>
-                  <Typography variant="body2" sx={{ fontWeight: 700, color }}>{label}</Typography>
-                  <Typography variant="h3" sx={{ fontWeight: 700, my: 0.5 }}>{data.cards[key]}</Typography>
-                  <Typography variant="caption" color="text.secondary">{hint}</Typography>
+            <Card key={key} variant="outlined" sx={{ height: "100%", borderColor: "#e2e8f0", borderRadius: 2, borderLeft: `4px solid ${color}`, boxShadow: "0 1px 3px rgba(15, 23, 42, 0.04)", transition: "box-shadow 150ms ease, transform 150ms ease", "&:hover": { boxShadow: "0 8px 20px rgba(15, 23, 42, 0.09)", transform: "translateY(-2px)" } }}>
+              <CardActionArea onClick={() => open(key, label)} sx={{ height: "100%", alignItems: "stretch" }}>
+                <CardContent sx={{ p: 2.25, "&:last-child": { pb: 2.25 } }}>
+                  <Typography variant="body2" sx={{ fontWeight: 700, color: "#475569", minHeight: 22 }}>{label}</Typography>
+                  <Typography variant="h3" sx={{ fontWeight: 750, color: "#172b4d", fontSize: 36, lineHeight: 1.2, my: 0.75 }}>{data.cards[key] ?? 0}</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.45 }}>{hint}</Typography>
                 </CardContent>
               </CardActionArea>
             </Card>
@@ -834,22 +837,24 @@ export default function RecyclingQueueTab({ canAct: canActProp, mode }) {
   const btn = { textTransform: "none" };
 
   return (
-    <Box>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }} flexWrap="wrap" rowGap={1}>
-        <Stack direction="row" spacing={2} alignItems="center">
-          {mode !== "manager" && <Typography variant="h6" fontWeight="bold">Lead Control</Typography>}
+    <Box sx={{ minWidth: 0 }}>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }} flexWrap="wrap" rowGap={1.25}>
+        <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0, flex: 1 }}>
+          {mode !== "manager" && <Typography variant="h6" fontWeight={700} sx={{ color: "#172b4d", whiteSpace: "nowrap" }}>Lead Control</Typography>}
+          <Box sx={{ minWidth: 0, maxWidth: "100%", overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: 1.5, bgcolor: "#fff" }}>
           <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => v && setView(v)}>
-            <ToggleButton value="control" sx={{ textTransform: "none", px: 2 }}>Control</ToggleButton>
-            <ToggleButton value="queue" sx={{ textTransform: "none", px: 2 }}>{isManager ? "Exceptions" : "Exceptions & Queue"}</ToggleButton>
-            <ToggleButton value="reports" sx={{ textTransform: "none", px: 2 }}>Reports</ToggleButton>
-            {!isManager && <ToggleButton value="rules" sx={{ textTransform: "none", px: 2 }}>CRM Rules</ToggleButton>}
-            {!isManager && <ToggleButton value="analytics" sx={{ textTransform: "none", px: 2 }}>Analytics</ToggleButton>}
-                        {!isManager && <ToggleButton value="health" sx={{ textTransform: "none", px: 2 }}>Health</ToggleButton>}
-                        {!isManager && <ToggleButton value="uat" sx={{ textTransform: "none", px: 2 }}>Acceptance</ToggleButton>}
-            {!isManager && <ToggleButton value="release" sx={{ textTransform: "none", px: 2 }}>Release</ToggleButton>}
+            <ToggleButton value="control" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Control</ToggleButton>
+            <ToggleButton value="queue" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>{isManager ? "Exceptions" : "Exceptions & Queue"}</ToggleButton>
+            <ToggleButton value="reports" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Reports</ToggleButton>
+            {!isManager && <ToggleButton value="rules" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>CRM Rules</ToggleButton>}
+            {!isManager && <ToggleButton value="analytics" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Analytics</ToggleButton>}
+            {!isManager && <ToggleButton value="health" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Health</ToggleButton>}
+            {!isManager && <ToggleButton value="uat" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Acceptance</ToggleButton>}
+            {!isManager && <ToggleButton value="release" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Release</ToggleButton>}
           </ToggleButtonGroup>
+          </Box>
         </Stack>
-        {view === "queue" && <Button size="small" variant="outlined" onClick={load} sx={btn}>Refresh</Button>}
+        {view === "queue" && <Button size="small" variant="outlined" onClick={load} sx={{ ...btn, minHeight: 36, borderColor: "#d7dee8", color: "#334155", bgcolor: "#fff" }}>Refresh</Button>}
       </Stack>
 
       {view === "control" ? (

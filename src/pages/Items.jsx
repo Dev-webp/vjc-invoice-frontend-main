@@ -28,7 +28,7 @@ import {
   Pagination,
 } from "@mui/material";
 
-const API_BASE = "https://invoice.vjcoverseas.com/api/items";
+const API_BASE = (import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api") + "/items";
 // ✅ Indian currency format
 const formatPrice = (value) => {
   if (!value) return "₹0";

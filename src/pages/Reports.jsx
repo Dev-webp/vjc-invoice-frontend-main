@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import axios from "axios";
 
 const API = axios.create({
-  baseURL: "https://invoice.vjcoverseas.com/api"
+  baseURL: import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api"
 });
 
 API.interceptors.request.use((config) => {

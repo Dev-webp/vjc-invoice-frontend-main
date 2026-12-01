@@ -6,7 +6,10 @@ import {
   FormControlLabel, Dialog, DialogTitle, DialogContent, DialogActions, Accordion, AccordionSummary, AccordionDetails,
 } from "@mui/material";
 
-export const API = import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api";
+export const API = import.meta.env.VITE_API_URL ||
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
+    ? "http://localhost:5000/api"
+    : "https://invoice.vjcoverseas.com/api");
 export const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("vjc_invoice_auth")}` });
 export const jsonHeaders = () => ({ "Content-Type": "application/json", ...authHeader() });
 

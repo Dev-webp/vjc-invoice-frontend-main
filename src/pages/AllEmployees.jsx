@@ -12,7 +12,7 @@ import CloseIcon         from "@mui/icons-material/Close";
 import VisibilityIcon    from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 
-const API = "https://invoice.vjcoverseas.com/api";
+const API = import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api";
 
 const DEPARTMENTS = ["Sales", "Operations", "Accounts", "HR", "Marketing", "Management", "MIS", "Developer"];
 const ROLES       = ["employee", "manager", "mis-executive", "Full-Stack-Developer"];

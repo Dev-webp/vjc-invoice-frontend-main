@@ -9,7 +9,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 
-const API = "https://invoice.vjcoverseas.com/api";
+const API = import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api";
 
 const statusColor = (s) => s === "Active" ? "success" : s === "Inactive" ? "default" : "warning";
 const typeColor = (t) => t === "Business" ? "primary" : "secondary";

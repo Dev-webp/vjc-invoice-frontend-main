@@ -5,7 +5,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 
 // ─── Config ──────────────────────────────────────────────────
-const API = "https://invoice.vjcoverseas.com/api";
+const API = import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api";
 
 const CATEGORIES = [
   "Travel", "Food", "Office Supplies", "Rent", "Mobile Recharge",

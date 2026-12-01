@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Box, IconButton, Badge, Paper, Typography, Button } from "@mui/material";
 import DashboardIcon from "@mui/icons-material/Dashboard";
@@ -19,7 +19,9 @@ import vjcLogo from "../assets/vjc-logo-badge.png";
 import FactCheckIcon from "@mui/icons-material/FactCheck";
 import AssignmentIndIcon from "@mui/icons-material/AssignmentInd";
 
-const API = "https://invoice.vjcoverseas.com/api";
+const API = import.meta.env.VITE_API_URL ||
+  (['localhost', '127.0.0.1'].includes(window.location.hostname)
+    ? 'http://localhost:5000/api' : 'https://invoice.vjcoverseas.com/api');
 const authHeader = () => ({
   Authorization: `Bearer ${localStorage.getItem("vjc_invoice_auth")}`,
 });
@@ -47,10 +49,11 @@ const playNotificationSound = () => {
 };
 
 // ── App-wide Lead Assignment Notifier — polls every 5s from ANY page ─────
-function AssignmentNotifier() {
+function AssignmentNotifier({ setPage }) {
   const [assignments, setAssignments] = useState([]);
   const [unseenCount, setUnseenCount] = useState(0);
   const [open, setOpen] = useState(false);
+  const fetchInProgress = useRef(false);
   const [permissionState, setPermissionState] = useState(
     typeof Notification !== "undefined" ? Notification.permission : "unsupported"
   );
@@ -63,23 +66,38 @@ function AssignmentNotifier() {
   };
 
   const fetchNew = async () => {
+    if (fetchInProgress.current) return;
+    fetchInProgress.current = true;
     try {
-      const res = await fetch(`${API}/leads/assignments/new`, { headers: authHeader() });
-      const data = await res.json();
-      if (!data.success) return;
-      const newOnes = data.assignments || [];
+      const [leadResult, walkInResult] = await Promise.allSettled([
+        fetch(`${API}/leads/assignments/new`, { headers: authHeader() }).then((res) => res.json()),
+        fetch(`${API}/walk-ins/assignments/new`, { headers: authHeader() }).then((res) => res.json()),
+      ]);
+      const leadData = leadResult.status === "fulfilled" ? leadResult.value : null;
+      const walkInData = walkInResult.status === "fulfilled" ? walkInResult.value : null;
+      const newOnes = [
+        ...(leadData?.success ? (leadData.assignments || []).map((item) => ({ ...item, notification_type: "lead" })) : []),
+        ...(walkInData?.success ? (walkInData.assignments || []).map((item) => ({ ...item, notification_type: "walk-in" })) : []),
+      ];
 
       newOnes.forEach((a) => {
         if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-          new Notification("New Lead Assigned", {
-            body: `${a.lead_name} has been assigned to you.`,
+          new Notification(a.notification_type === "walk-in" ? "New Walk-In Assigned" : "New Lead Assigned", {
+            body: a.notification_type === "walk-in"
+              ? `${a.lead_name} checked in for ${a.service_type || a.purpose}. Please accept the walk-in.`
+              : `${a.lead_name} has been assigned to you.`,
           });
-          playNotificationSound();
         }
-        fetch(`${API}/leads/assignments/${a.history_id}/notified`, {
-          method: "PUT",
-          headers: authHeader(),
-        }).catch(() => {});
+        playNotificationSound();
+        if (a.notification_type === "walk-in") {
+          fetch(`${API}/walk-ins/assignments/${a.id}/notified`, {
+            method: "PUT", headers: authHeader(),
+          }).catch(() => {});
+        } else {
+          fetch(`${API}/leads/assignments/${a.history_id}/notified`, {
+            method: "PUT", headers: authHeader(),
+          }).catch(() => {});
+        }
       });
 
       if (newOnes.length > 0) {
@@ -88,6 +106,8 @@ function AssignmentNotifier() {
       }
     } catch {
       // silent
+    } finally {
+      fetchInProgress.current = false;
     }
   };
 
@@ -130,7 +150,7 @@ function AssignmentNotifier() {
           }}
         >
           <Box sx={{ px: 2, py: 1.5, borderBottom: "1px solid #eee" }}>
-            <Typography variant="subtitle2" fontWeight={700}>Lead Assignments</Typography>
+            <Typography variant="subtitle2" fontWeight={700}>Assignments & Walk-Ins</Typography>
           </Box>
           {assignments.length === 0 && (
             <Box sx={{ p: 2 }}>
@@ -138,10 +158,29 @@ function AssignmentNotifier() {
             </Box>
           )}
           {assignments.map((a) => (
-            <Box key={a.history_id} sx={{ px: 2, py: 1.5, borderBottom: "1px solid #f0f0f0" }}>
+            <Box
+              key={a.notification_type === "walk-in" ? `walk-in-${a.id}` : `lead-${a.history_id}`}
+              onClick={a.notification_type === "walk-in" ? () => {
+                localStorage.setItem("vjc_open_leads_tab", "walk-in");
+                window.dispatchEvent(new Event("vjc-open-walkin"));
+                setPage?.("Leads");
+                setOpen(false);
+                setUnseenCount(0);
+              } : undefined}
+              sx={{ px: 2, py: 1.5, borderBottom: "1px solid #f0f0f0", cursor: a.notification_type === "walk-in" ? "pointer" : "default", "&:hover": a.notification_type === "walk-in" ? { bgcolor: "#f5f8fc" } : undefined }}
+            >
+              <Typography variant="caption" color={a.notification_type === "walk-in" ? "primary" : "text.secondary"} fontWeight={700}>
+                {a.notification_type === "walk-in" ? "WALK-IN — ACCEPT REQUIRED" : "LEAD ASSIGNMENT"}
+              </Typography>
               <Typography variant="body2" fontWeight={600}>{a.lead_name}</Typography>
+              {a.notification_type === "walk-in" && (
+                <Typography variant="caption" color="text.secondary" display="block">
+                  {a.purpose} · {a.service_type} · {a.contact_number}
+                </Typography>
+              )}
               <Typography variant="caption" color="text.secondary">
                 Assigned {a.assigned_date ? new Date(a.assigned_date).toLocaleString("en-GB") : ""}
+                {a.notification_type === "walk-in" && a.assigned_at ? new Date(a.assigned_at).toLocaleString("en-GB") : ""}
               </Typography>
             </Box>
           ))}
@@ -202,8 +241,17 @@ const finalMenuItems =
       ? menuItems
       : menuItems.filter((item) => user?.permissions?.[nameToPermKey[item.name]]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const user = (() => { try { return JSON.parse(localStorage.getItem("vjc_invoice_user") || "{}"); } catch { return {}; } })();
+    try {
+      await fetch(`${API}/departments/staff/offline`, {
+        method: "POST",
+        headers: { ...authHeader(), "Content-Type": "application/json" },
+        body: JSON.stringify({ email: user.email }),
+      });
+    } catch { /* logout must continue even if presence sync is unavailable */ }
     localStorage.removeItem("vjc_invoice_auth");
+    localStorage.removeItem("vjc_invoice_user");
     navigate("/login");
   };
 
@@ -231,7 +279,7 @@ const finalMenuItems =
           INVOICE PORTAL
         </span>
       </div>
-      <AssignmentNotifier />
+      <AssignmentNotifier setPage={setPage} />
 
       <div style={{ flex: 1 }}>
         {finalMenuItems.map((item, index) => (

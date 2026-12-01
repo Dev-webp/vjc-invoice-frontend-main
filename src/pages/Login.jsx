@@ -96,7 +96,7 @@ export default function Login() {
     try {
  const API_URL =
   window.location.hostname === "localhost"
-    ? "http://localhost:5000"
+    ? "http://localhost:5000/api"
     : "https://invoice.vjcoverseas.com/api";
   const res = await axios.post(
     `${API_URL}/auth/login`,
@@ -193,6 +193,7 @@ export default function Login() {
   onChange={e => setEmail(e.target.value)}
   required
   className="input-field"
+  autoComplete="email"
 />
             </div>
 
@@ -204,6 +205,7 @@ export default function Login() {
                 onChange={e => setPassword(e.target.value)}
                 required
                 className="input-field"
+                autoComplete="current-password"
               />
               <button type="button" className="pw-toggle" onClick={() => setShowPw(p => !p)}>
                 {showPw ? "🙈" : "👁️"}
