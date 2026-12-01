@@ -2217,8 +2217,12 @@ function FollowupDialog({ open, onClose, lead }) {
   const totalPages = Math.max(1, Math.ceil(followups.length / FU_PAGE_SIZE));
   const pageRows = followups.slice((page - 1) * FU_PAGE_SIZE, page * FU_PAGE_SIZE);
 
-  // 30-minute slots, saved as "HH:MM" (same format as before)
-  const timeSlots = Array.from({ length: 48 }, (_, i) => `${pad2(Math.floor(i / 2))}:${i % 2 ? "30" : "00"}`);
+  // 30-minute slots for business hours (9 AM to 8 PM), saved as "HH:MM"
+  const timeSlots = Array.from({ length: 22 }, (_, i) => {
+    const hour = 9 + Math.floor(i / 2);
+    const minute = i % 2 ? "30" : "00";
+    return `${pad2(hour)}:${minute}`;
+  });
   // all countries, plus the lead's own value if it is not in the list (e.g. "Canada PR")
   const countryOptions = country && !COUNTRIES.includes(country) ? [country, ...COUNTRIES] : COUNTRIES;
 
