@@ -41,6 +41,7 @@ import Switch from "@mui/material/Switch";   // NEW — Client Meeting Mode togg
 import TeamMonitorTab from "./TeamMonitorTab";   // NEW — Team Monitor tab
 import RecyclingQueueTab from "./RecyclingQueueTab";
 import ContactAttemptTab from "./ContactAttemptTab";
+import RecyclingLegacy from "./RecyclingLegacy";
 import WalkInDesk from "./WalkInDesk";
 const API = import.meta.env.VITE_API_URL ||
   (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
@@ -3566,7 +3567,8 @@ function LeadManagement() {
           {isChairman && <Tab label="Pending Assignment" value={3} />}
           <Tab label="Lead Monitor" value={4} />
                     <Tab label="Dead Enquiry" value={5} />
-                    {isChairman && <Tab label="Recycling Queue" value={6} />}
+                                        {isChairman && <Tab label="Recycling Queue" value={6} />}
+                    {isChairman && <Tab label="Legacy Import" value={9} />}
           <Tab label="Log Attempt" value={7} />
           </Tabs>
         </Box>
@@ -3610,7 +3612,8 @@ function LeadManagement() {
       )}
 
       {tab === 6 && isChairman && <RecyclingQueueTab canAct={currentUser.role === "chairman"} />}
-      {tab === 7 && <ContactAttemptTab />}
+            {tab === 7 && <ContactAttemptTab />}
+      {tab === 9 && isChairman && <RecyclingLegacy />}
       {tab === 8 && <WalkInDesk onSaved={fetchLeads} />}
 
       {/* ── Tab 1: View Enquiry ── */}
