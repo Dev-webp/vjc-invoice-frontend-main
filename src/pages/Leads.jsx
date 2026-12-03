@@ -42,7 +42,6 @@ import Switch from "@mui/material/Switch";   // NEW — Client Meeting Mode togg
 import TeamMonitorTab from "./TeamMonitorTab";   // NEW — Team Monitor tab
 import RecyclingQueueTab from "./LeadControl";
 import ContactAttemptTab from "./ContactAttemptTab";
-import RecyclingLegacy from "./RecyclingLegacy";
 import WalkInDesk from "./WalkInDesk";
 import Overview from "./Overview";      // NEW — redesigned Overview tab
 import LeadDrawer from "./LeadDrawer";  // NEW — right-hand lead panel
@@ -3811,16 +3810,6 @@ function LeadManagement() {
           allowScrollButtonsMobile
           sx={{ minHeight: 50, "& .MuiTab-root": { minHeight: 50, px: 2, textTransform: "none", fontSize: 13, fontWeight: 600, color: "#64748b" }, "& .Mui-selected": { color: "#0f766e" }, "& .MuiTabs-indicator": { height: 3, borderRadius: "3px 3px 0 0", bgcolor: "#0f9b8e" } }}
           >
-          <Tab label="Add Enquiry" value={0} />
-          <Tab label="Walk-In" value={8} />
-          <Tab label="View Enquiry" value={1} />
-          {isChairman && <Tab label="Departments" value={2} />}
-          {isChairman && <Tab label="Pending Assignment" value={3} />}
-          <Tab label="Lead Monitor" value={4} />
-                    <Tab label="Dead Enquiry" value={5} />
-                                        {isChairman && <Tab label="Recycling Queue" value={6} />}
-                    {isChairman && <Tab label="Legacy Import" value={9} />}
-          <Tab label="Log Attempt" value={7} />
           {isChairman && <Tab label="Overview" value={4} />}
           <Tab label="All Leads" value={1} />
           <Tab label="Walk-ins" value={8} />
@@ -3879,9 +3868,6 @@ function LeadManagement() {
         />
       )}
 
-      {tab === 6 && isChairman && <RecyclingQueueTab canAct={currentUser.role === "chairman"} />}
-            {tab === 7 && <ContactAttemptTab />}
-      {tab === 9 && isChairman && <RecyclingLegacy />}
       {tab === 6 && isChairman && <RecyclingQueueTab daily canAct={currentUser.role === "chairman"} />}
       {tab === 7 && <ContactAttemptTab />}
       {tab === 8 && <WalkInDesk onSaved={fetchLeads} />}
