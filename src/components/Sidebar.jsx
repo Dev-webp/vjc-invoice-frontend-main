@@ -18,6 +18,8 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import vjcLogo from "../assets/vjc-logo-badge.png";
 import FactCheckIcon from "@mui/icons-material/FactCheck";
 import AssignmentIndIcon from "@mui/icons-material/AssignmentInd";
+import SettingsIcon from "@mui/icons-material/Settings";
+import BuildIcon from "@mui/icons-material/Build";
 
 const API = import.meta.env.VITE_API_URL ||
   (['localhost', '127.0.0.1'].includes(window.location.hostname)
@@ -211,6 +213,8 @@ console.log("Logged User =", user);
 { name: "Reports", icon: <AssessmentIcon /> },
 { name: "All Employees", icon: <PeopleIcon /> },
         { name: "Add Employee", icon: <BadgeIcon /> },
+        { name: "Admin Settings", icon: <SettingsIcon /> },
+        { name: "Technical Admin", icon: <BuildIcon /> },
       ]
         : [
         { name: "Dashboard", icon: <DashboardIcon /> },
