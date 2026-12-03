@@ -42,6 +42,7 @@ import Switch from "@mui/material/Switch";   // NEW — Client Meeting Mode togg
 import TeamMonitorTab from "./TeamMonitorTab";   // NEW — Team Monitor tab
 import RecyclingQueueTab from "./LeadControl";
 import ContactAttemptTab from "./ContactAttemptTab";
+import RecyclingLegacy from "./RecyclingLegacy";
 import WalkInDesk from "./WalkInDesk";
 import Overview from "./Overview";      // NEW — redesigned Overview tab
 import LeadDrawer from "./LeadDrawer";  // NEW — right-hand lead panel
@@ -3803,7 +3804,7 @@ function LeadManagement() {
       <Paper elevation={0} sx={{ mb: 2.5, border: "1px solid #e2e8f0", borderRadius: 2, overflow: "hidden", bgcolor: "#fff" }}>
         <Box sx={{ px: { xs: 1, md: 1.5 }, borderBottom: "1px solid #e8edf3", bgcolor: "#fbfcfe", overflowX: "auto" }}>
           <Tabs
-          value={tab === 5 ? 1 : tab === 3 ? 6 : [4, 1, 8, 6, 7].includes(tab) ? tab : false}
+value={tab === 5 ? 1 : (tab === 3 || tab === 9) ? 6 : [4, 1, 8, 6, 7].includes(tab) ? tab : false}
           onChange={(_, v) => setTab(v)}
           variant="scrollable"
           scrollButtons="auto"
@@ -3830,10 +3831,11 @@ function LeadManagement() {
           <Chip clickable label="Dead" onClick={() => setTab(5)} sx={{ height: 36, fontWeight: 600, bgcolor: tab === 5 ? "#174A85" : "#fff", color: tab === 5 ? "#fff" : "#17263A", border: "1px solid #BCC9D6" }} />
         </Stack>
       )}
-      {(tab === 6 || tab === 3) && isChairman && (
+           {(tab === 6 || tab === 3 || tab === 9) && isChairman && (
         <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
           <Chip clickable label="Lead Control" onClick={() => setTab(6)} sx={{ height: 36, fontWeight: 600, bgcolor: tab === 6 ? "#174A85" : "#fff", color: tab === 6 ? "#fff" : "#17263A", border: "1px solid #BCC9D6" }} />
           <Chip clickable label="Pending Assignment" onClick={() => setTab(3)} sx={{ height: 36, fontWeight: 600, bgcolor: tab === 3 ? "#174A85" : "#fff", color: tab === 3 ? "#fff" : "#17263A", border: "1px solid #BCC9D6" }} />
+          <Chip clickable label="Legacy Import" onClick={() => setTab(9)} sx={{ height: 36, fontWeight: 600, bgcolor: tab === 9 ? "#174A85" : "#fff", color: tab === 9 ? "#fff" : "#17263A", border: "1px solid #BCC9D6" }} />
         </Stack>
       )}
       {/* ── Tab 0: New Lead (opened from the "+ New Lead" button) ── */}
@@ -3869,7 +3871,8 @@ function LeadManagement() {
       )}
 
       {tab === 6 && isChairman && <RecyclingQueueTab daily canAct={currentUser.role === "chairman"} />}
-      {tab === 7 && <ContactAttemptTab />}
+            {tab === 7 && <ContactAttemptTab />}
+      {tab === 9 && isChairman && <RecyclingLegacy />}
       {tab === 8 && <WalkInDesk onSaved={fetchLeads} />}
 
       {/* ── Tab 1: View Enquiry ── */}
