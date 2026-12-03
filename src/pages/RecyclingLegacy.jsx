@@ -244,10 +244,11 @@ export default function RecyclingLegacy() {
             </TableBody>
           </Table>
         </TableContainer>
-        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
           Audit history: open a lead’s Timeline in Exceptions &amp; Queue, or Reports. Every validate / approve / activate / manager decision is logged with your name.
         </Typography>
       </Box>
+      <LegacyImportExtras canEdit={can} onImported={load} />
       <ActionDialog dlg={dlg} departments={sum.departments} busy={busy} onClose={() => setDlg(null)} onSubmit={doRowAction} />
     </Stack>
   );
