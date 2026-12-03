@@ -75,7 +75,7 @@ const head = {
 const fmtDate = (v) => (v ? new Date(v).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }) : "-");
 
 // ───────────────────────── Rules (trigger matrix) ─────────────────────────
-function RulesPanel({ canEdit }) {
+export function RulesPanel({ canEdit }) {
   const [data, setData] = useState(null);
   const [scope, setScope] = useState("global");
   const [edits, setEdits] = useState({});
@@ -450,7 +450,7 @@ function ManagersPanel({ data, depId, canEdit, reload }) {
 
 // ───────────────────────── Timeline (Director/Admin: full event history of a lead) ─────────────────────────
 const TYPE_COLOR = { created: "default", assignment: "primary", recycle: "secondary", status: "info", override: "warning", attempt: "success", followup: "default" };
-function TimelineDialog({ lead, onClose }) {
+export function TimelineDialog({ lead, onClose }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -521,7 +521,7 @@ function TimelineDialog({ lead, onClose }) {
 }
 
 // ───────────────────────── Health (queue / scheduled-run monitoring) ─────────────────────────
-function HealthPanel() {
+export function HealthPanel() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const load = useCallback(() => {
@@ -739,7 +739,7 @@ function ActionDialog({ dlg, departments, busy, onClose, onSubmit }) {
 }
 
 // ───────────────────────── Queue ─────────────────────────
-export default function RecyclingQueueTab({ canAct: canActProp, mode }) {
+export default function RecyclingQueueTab({ canAct: canActProp, mode, daily }) {
   const [view, setView] = useState(mode === "manager" ? "queue" : "control");
   const [level, setLevel] = useState(null);
   const [items, setItems] = useState([]);
@@ -846,11 +846,11 @@ export default function RecyclingQueueTab({ canAct: canActProp, mode }) {
             <ToggleButton value="control" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Control</ToggleButton>
             <ToggleButton value="queue" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>{isManager ? "Exceptions" : "Exceptions & Queue"}</ToggleButton>
             <ToggleButton value="reports" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Reports</ToggleButton>
-            {!isManager && <ToggleButton value="rules" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>CRM Rules</ToggleButton>}
+            {!isManager && !daily && <ToggleButton value="rules" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>CRM Rules</ToggleButton>}
             {!isManager && <ToggleButton value="analytics" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Analytics</ToggleButton>}
-            {!isManager && <ToggleButton value="health" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Health</ToggleButton>}
-            {!isManager && <ToggleButton value="uat" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Acceptance</ToggleButton>}
-            {!isManager && <ToggleButton value="release" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Release</ToggleButton>}
+            {!isManager && !daily && <ToggleButton value="health" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Health</ToggleButton>}
+            {!isManager && !daily && <ToggleButton value="uat" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Acceptance</ToggleButton>}
+            {!isManager && !daily && <ToggleButton value="release" sx={{ textTransform: "none", px: 1.6, py: 0.9, border: 0, borderRadius: "6px !important", fontWeight: 600, whiteSpace: "nowrap", "&.Mui-selected": { bgcolor: "#e8f6f4", color: "#087f75" }, "&.Mui-selected:hover": { bgcolor: "#dff1ee" } }}>Release</ToggleButton>}
           </ToggleButtonGroup>
           </Box>
         </Stack>
