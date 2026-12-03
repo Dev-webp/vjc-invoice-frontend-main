@@ -337,8 +337,7 @@ export default function MyLeadsTab() {
                     return (
                       <TableRow key={l.id} hover sx={{ bgcolor: i % 2 ? "#f7f9fc" : "#fff" }}>
                         <TableCell sx={cell}>{i + 1}</TableCell>
-                        <TableCell sx={{ ...cell, fontWeight: 600 }}>{l.lead_name}</TableCell>
-                        <TableCell sx={{ ...cell, whiteSpace: "nowrap" }}>{l.contact_number}</TableCell>
+<TableCell sx={{ ...cell, fontWeight: 600 }}>{l.lead_name}{l.legacy && <Chip size="small" label="Legacy" color="warning" variant="outlined" sx={{ ml: 1, height: 20, fontSize: 11 }} />}</TableCell>                        <TableCell sx={{ ...cell, whiteSpace: "nowrap" }}>{l.contact_number}</TableCell>
                         <TableCell sx={cell}>{l.status}</TableCell>
                         <TableCell sx={cell} align="center">{l.lead_age_days}</TableCell>
                         <TableCell sx={cell} align="center">{l.attempts}</TableCell>
