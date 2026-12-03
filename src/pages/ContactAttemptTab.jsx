@@ -40,7 +40,7 @@ const DEAD_HINT = {
 const OUTCOME_COLOR = { "Pending Automatic Validation": "info", "On Hold": "warning", Recycled: "success" };
 
 // ───────── Log call / Schedule follow-up dialog ─────────
-function LogDialog({ lead, preset, busy, onClose, onSubmit }) {
+export function LogDialog({ lead, preset, busy, onClose, onSubmit }) {
   const nowLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
   const [f, setF] = useState({ channel: preset.channel || "call", outcome: preset.outcome || "", attempt_time: nowLocal(), duration: "", call_ref: "", note: "", date: "", confirmed: false, reason: "" });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });

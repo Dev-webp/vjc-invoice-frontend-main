@@ -1,22 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Avatar, Box, Button, Card, CardContent, Chip, CircularProgress,
+  Alert, Box, Button, Card, CardContent, Chip, CircularProgress,
   Dialog, DialogActions, DialogContent, DialogTitle, Divider, Grid,
   FormControl, InputLabel, MenuItem, Paper, Select, Stack, TextField,
-  Typography, IconButton, alpha, useTheme,
+  Typography,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
 } from '@mui/material';
 import {
   Person as PersonIcon,
   Phone as PhoneIcon,
   Business as BusinessIcon,
-  CalendarToday as CalendarIcon,
-  AccessTime as AccessTimeIcon,
   Assignment as AssignmentIcon,
   CheckCircle as CheckCircleIcon,
-  Cancel as CancelIcon,
-  Schedule as ScheduleIcon,
-  Feedback as FeedbackIcon,
-  Visibility as VisibilityIcon,
 } from '@mui/icons-material';
 
 const API = import.meta.env.VITE_API_URL ||
@@ -305,6 +300,7 @@ export default function WalkInDesk({ onSaved }) {
   const [error, setError] = useState('');
   const [feedbackVisit, setFeedbackVisit] = useState(null);
   const [viewVisit, setViewVisit] = useState(null);
+  const [addOpen, setAddOpen] = useState(false); // "+ Add Walk-in" dialog
   const [assignmentVisit, setAssignmentVisit] = useState(null);
   const [assignmentConsultantId, setAssignmentConsultantId] = useState('');
   const [assignmentConsultants, setAssignmentConsultants] = useState([]);
@@ -410,6 +406,7 @@ export default function WalkInDesk({ onSaved }) {
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || 'Could not register walk-in');
       setMessage('Walk-in checked in successfully.');
+      setAddOpen(false);
       setForm({ name: '', mobile: '', gender: '', purpose: '', service: '', countryCode: '+91' });
       setMatches([]); setLeadId(''); setConsultantId('');
       setPreviousLeadId('');
@@ -507,55 +504,22 @@ export default function WalkInDesk({ onSaved }) {
         </Stack>
       </Box>
 
-      {/* Stats Cards */}
-      <Grid container spacing={1.5} sx={{ mb: 2.25 }}>
+      {/* Counters */}
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 1.5, mb: 2.25 }}>
         {[
-          { label: "Today's Visits", value: queueStats.total, color: '#1565c0', icon: <PersonIcon />, bgColor: '#e3f2fd' },
-          { label: 'Waiting', value: queueStats.waiting, color: '#f57c00', icon: <ScheduleIcon />, bgColor: '#fff3e0' },
-          { label: 'In Progress', value: queueStats.active, color: '#2e7d32', icon: <AccessTimeIcon />, bgColor: '#e8f5e9' },
+          { label: "Today's visits", value: queueStats.total },
+          { label: 'Waiting', value: queueStats.waiting },
+          { label: 'In progress', value: queueStats.active },
         ].map((stat) => (
-          <Grid size={{ xs: 4, sm: 4, md: 4 }} key={stat.label}>
-            <Card
-              elevation={2}
-              sx={{
-                borderRadius: 2,
-                background: `linear-gradient(120deg, ${stat.bgColor} 0%, #ffffff 100%)`,
-                border: `1px solid ${stat.color}30`,
-                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.06)',
-                transition: 'box-shadow 0.2s ease',
-                '&:hover': {
-                  boxShadow: '0 5px 14px rgba(15, 23, 42, 0.09)',
-                },
-              }}
-            >
-              <CardContent sx={{ p: 1.75, '&:last-child': { pb: 1.75 } }}>
-                <Stack direction="row" alignItems="center" justifyContent="space-between">
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.55, fontSize: '0.68rem' }}>
-                      {stat.label}
-                    </Typography>
-                    <Typography variant="h4" fontWeight={750} color="#172b4d" sx={{ mt: 0.25, lineHeight: 1.15 }}>
-                      {stat.value}
-                    </Typography>
-                  </Box>
-                  <Avatar sx={{ bgcolor: stat.color, width: 42, height: 42 }}>
-                    {stat.icon}
-                  </Avatar>
-                </Stack>
-              </CardContent>
-            </Card>
-          </Grid>
+          <Box key={stat.label} sx={{ bgcolor: '#fff', border: '1px solid #DCE4EC', borderRadius: '10px', p: 2 }}>
+            <Typography variant="body2" sx={{ color: '#4F5F73' }}>{stat.label}</Typography>
+            <Typography sx={{ fontSize: 32, fontWeight: 700, lineHeight: 1.2, color: '#17263A' }}>{stat.value ?? 0}</Typography>
+          </Box>
         ))}
-      </Grid>
+      </Box>
 
       {error && <Alert severity="error" sx={{ mb: 3, borderRadius: 2, fontSize: '0.95rem' }}>{error}</Alert>}
       {message && <Alert severity="success" sx={{ mb: 3, borderRadius: 2, fontSize: '0.95rem' }}>{message}</Alert>}
-
-      {!canManageWalkIns && (
-        <Alert severity="info" sx={{ mb: 3, borderRadius: 2 }}>
-          You can view today's walk-ins assigned to you and update them through Accept, Start, End, and Submit Feedback. MIS and Chairman handle walk-in registration and assignment.
-        </Alert>
-      )}
 
       {/* Match Dialog */}
       <Dialog open={matchDialogOpen && matches.length > 0} onClose={() => {}} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
@@ -602,103 +566,85 @@ export default function WalkInDesk({ onSaved }) {
             <Button
               variant="contained"
               startIcon={<AssignmentIcon />}
-              onClick={() => document.getElementById('walkin-registration-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              onClick={() => setAddOpen(true)}
               sx={{ bgcolor: '#0f9b8e', borderRadius: 2, textTransform: 'none', fontWeight: 700, boxShadow: 'none', '&:hover': { bgcolor: '#0c7d72', boxShadow: 'none' } }}
             >
-              Add Walk-In
+              + Add Walk-in
             </Button>
           )}
         </Stack>
       </Box>
 
-      <Stack spacing={2}>
-        {visits.length === 0 && (
-          <Paper elevation={0} sx={{ p: { xs: 2.5, md: 3 }, textAlign: 'center', border: '1px dashed #cbd5e1', borderRadius: 2, bgcolor: '#fff' }}>
-            <Avatar sx={{ width: 44, height: 44, mx: 'auto', mb: 1, bgcolor: '#e8f6f4', color: '#0f766e', fontWeight: 700 }}>
-              <PersonIcon />
-            </Avatar>
-            <Typography variant="subtitle1" fontWeight={700} sx={{ color: '#334155' }}>No Walk-Ins for Today</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              Checked-in visitors will appear here with their live status.
-            </Typography>
-          </Paper>
-        )}
-        {visits.map((visit) => {
-          const isAssigned = Number(visit.assigned_to) === Number(user.id);
-          return (
-            <Card key={visit.id} elevation={2} sx={{ p: { xs: 2, md: 2.5 }, border: '1px solid #e0e0e0', borderRadius: 3, transition: 'all 0.3s ease', '&:hover': { borderColor: '#1565c0', boxShadow: '0 8px 24px rgba(21, 101, 192, 0.15)' } }}>
-              <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={2} alignItems={{ xs: 'flex-start', sm: 'center' }}>
-                <Stack direction="row" spacing={2} alignItems="center" sx={{ minWidth: 0 }}>
-                  <Avatar sx={{ width: 52, height: 52, bgcolor: '#e3f2fd', color: '#1565c0', fontWeight: 750, fontSize: 20 }}>
-                    {String(visit.lead_name || '?').trim().charAt(0).toUpperCase()}
-                  </Avatar>
-                  <Box sx={{ minWidth: 0 }}>
-                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                      <Typography variant="h6" fontWeight={700} color="#1565c0">{visit.lead_name}</Typography>
-                      <Chip size="small" label={visit.status === 'Assigned' ? 'Waiting' : visit.status} color={statusColor(visit.status === 'Assigned' ? 'Waiting' : visit.status)} sx={{ fontWeight: 600, borderRadius: 1.5 }} />
+      <TableContainer component={Paper} elevation={0} sx={{ borderRadius: 2, border: '1px solid #DCE4EC', overflowX: 'auto', bgcolor: '#fff' }}>
+        <Table size="small" sx={{
+          '& .MuiTableCell-root': { borderBottom: '1px solid #E3EAF1', py: 1.25, px: 1.5, fontSize: 13.5, verticalAlign: 'middle' },
+          '& .MuiTableHead-root .MuiTableCell-root': { bgcolor: '#EDF2F7', color: '#4F5F73', fontWeight: 700, fontSize: 12, whiteSpace: 'nowrap' },
+        }}>
+          <TableHead>
+            <TableRow>
+              <TableCell>Visitor / service</TableCell>
+              <TableCell>Consultant</TableCell>
+              <TableCell>Status</TableCell>
+              <TableCell>Checked in</TableCell>
+              <TableCell>Session started</TableCell>
+              <TableCell align="right">Action</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {visits.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>
+                  No walk-ins for today. Checked-in visitors appear here with their live status.
+                </TableCell>
+              </TableRow>
+            )}
+            {visits.map((visit) => {
+              const isAssigned = Number(visit.assigned_to) === Number(user.id);
+              const status = visit.status === 'Assigned' ? 'Waiting' : visit.status;
+              const btn = { textTransform: 'none', borderRadius: 2, fontWeight: 600, minHeight: 36 };
+              return (
+                <TableRow key={visit.id} hover>
+                  <TableCell>
+                    <Box sx={{ fontWeight: 600, color: '#174A85' }}>{visit.lead_name}</Box>
+                    <Box sx={{ fontSize: 12, color: '#4F5F73' }}>
+                      {[visit.contact_number, visit.purpose, displayService(visit.service_type)].filter(Boolean).join(' · ')}
+                    </Box>
+                  </TableCell>
+                  <TableCell>{visit.consultant_name || 'Unassigned'}</TableCell>
+                  <TableCell><Chip size="small" label={status} color={statusColor(status)} sx={{ fontWeight: 600 }} /></TableCell>
+                  <TableCell>{visit.checked_in_at ? new Date(visit.checked_in_at).toLocaleString() : '—'}</TableCell>
+                  <TableCell>{visit.started_at ? new Date(visit.started_at).toLocaleString() : '—'}</TableCell>
+                  <TableCell align="right">
+                    <Stack direction="row" spacing={1} justifyContent="flex-end" flexWrap="wrap" useFlexGap>
+                      <Button size="small" variant="outlined" onClick={() => openVisit(visit)} sx={btn}>View</Button>
+                      {canManageWalkIns && ['Waiting', 'Assigned'].includes(visit.status) && (
+                        <Button size="small" variant="outlined" onClick={() => openAssign(visit)} sx={btn}>Assign</Button>
+                      )}
+                      {isAssigned && visit.status === 'Assigned' && (
+                        <Button size="small" variant="contained" onClick={() => performAction(visit, 'accept')} sx={{ ...btn, bgcolor: '#1565c0', '&:hover': { bgcolor: '#0d47a1' } }}>Accept</Button>
+                      )}
+                      {isAssigned && visit.status === 'Accepted' && (
+                        <Button size="small" variant="contained" onClick={() => performAction(visit, 'start')} sx={{ ...btn, bgcolor: '#2e7d32', '&:hover': { bgcolor: '#1b5e20' } }}>Start</Button>
+                      )}
+                      {isAssigned && visit.status === 'In Consultation' && (
+                        <Button size="small" variant="contained" onClick={() => performAction(visit, 'end')} sx={{ ...btn, bgcolor: '#f57c00', '&:hover': { bgcolor: '#e65100' } }}>End</Button>
+                      )}
+                      {isAssigned && visit.status === 'Awaiting Feedback' && (
+                        <Button size="small" variant="contained" onClick={() => performAction(visit, 'feedback')} sx={{ ...btn, bgcolor: '#1565c0', '&:hover': { bgcolor: '#0d47a1' } }}>Feedback</Button>
+                      )}
                     </Stack>
-                    <Typography variant="body2" sx={{ mt: 0.5, color: '#424242' }}>
-                      <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <PhoneIcon sx={{ fontSize: 14 }} />
-                        {visit.contact_number}
-                      </Box>
-                      <Box component="span" sx={{ mx: 1, color: '#bdbdbd' }}>·</Box>
-                      {visit.purpose}
-                      <Box component="span" sx={{ mx: 1, color: '#bdbdbd' }}>·</Box>
-                      {visit.service_type}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-                      <AccessTimeIcon sx={{ fontSize: 12, mr: 0.5, verticalAlign: 'middle' }} />
-                      Checked in {new Date(visit.checked_in_at).toLocaleString()}
-                      <Box component="span" sx={{ mx: 1, color: '#bdbdbd' }}>·</Box>
-                      Consultant: {visit.consultant_name || 'Unassigned'}
-                    </Typography>
-                    {visit.started_at && (
-                      <Typography variant="caption" display="block" color="#2e7d32" fontWeight={700} sx={{ mt: 0.5 }}>
-                        <ScheduleIcon sx={{ fontSize: 12, mr: 0.5, verticalAlign: 'middle' }} />
-                        Session started: {new Date(visit.started_at).toLocaleString()}
-                      </Typography>
-                    )}
-                  </Box>
-                </Stack>
-                <Stack direction="row" spacing={1} flexWrap="wrap">
-                  <Button size="small" variant="outlined" onClick={() => openVisit(visit)} sx={{ textTransform: 'none', borderRadius: 2, fontWeight: 600 }} startIcon={<VisibilityIcon />}>
-                    View
-                  </Button>
-                  {canManageWalkIns && ['Waiting', 'Assigned'].includes(visit.status) && (
-                    <Button size="small" variant="outlined" onClick={() => openAssign(visit)} sx={{ textTransform: 'none', borderRadius: 2, fontWeight: 600 }}>
-                      Assign
-                    </Button>
-                  )}
-                  {isAssigned && visit.status === 'Assigned' && (
-                    <Button size="small" variant="contained" onClick={() => performAction(visit, 'accept')} sx={{ textTransform: 'none', borderRadius: 2, fontWeight: 600, bgcolor: '#1565c0', '&:hover': { bgcolor: '#0d47a1' } }}>
-                      Accept
-                    </Button>
-                  )}
-                  {isAssigned && visit.status === 'Accepted' && (
-                    <Button size="small" variant="contained" onClick={() => performAction(visit, 'start')} sx={{ textTransform: 'none', borderRadius: 2, fontWeight: 600, bgcolor: '#2e7d32', '&:hover': { bgcolor: '#1b5e20' } }}>
-                      Start
-                    </Button>
-                  )}
-                  {isAssigned && visit.status === 'In Consultation' && (
-                    <Button size="small" variant="contained" onClick={() => performAction(visit, 'end')} sx={{ textTransform: 'none', borderRadius: 2, fontWeight: 600, bgcolor: '#f57c00', '&:hover': { bgcolor: '#e65100' } }}>
-                      End
-                    </Button>
-                  )}
-                  {isAssigned && visit.status === 'Awaiting Feedback' && (
-                    <Button size="small" variant="contained" onClick={() => performAction(visit, 'feedback')} sx={{ textTransform: 'none', borderRadius: 2, fontWeight: 600, bgcolor: '#1565c0', '&:hover': { bgcolor: '#0d47a1' } }} startIcon={<FeedbackIcon />}>
-                      Feedback
-                    </Button>
-                  )}
-                </Stack>
-              </Stack>
-            </Card>
-          );
-        })}
-      </Stack>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableContainer>
 
       {/* Registration Form */}
       {canManageWalkIns && (
+      <Dialog open={addOpen} onClose={() => setAddOpen(false)} fullWidth maxWidth="md" PaperProps={{ sx: { borderRadius: 3 } }}>
+      <DialogContent sx={{ p: 0 }}>
         <Card id="walkin-registration-form" elevation={0} sx={{ mb: 3, borderRadius: 2, overflow: 'hidden', border: '1px solid #dbe5ee', scrollMarginTop: 24 }}>
           <Box sx={{ px: 2.5, py: 1.75, background: 'linear-gradient(110deg, #0f766e 0%, #0f9b8e 100%)' }}>
             <Typography variant="h6" fontWeight={700} sx={{ color: '#fff', display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -932,6 +878,8 @@ export default function WalkInDesk({ onSaved }) {
             </Box>
           </CardContent>
         </Card>
+      </DialogContent>
+      </Dialog>
       )}
 
       {/* Assignment Dialog */}

@@ -18,6 +18,7 @@ import Expenses from "../pages/Expenses";
 import Reports from "../pages/Reports";
 import Employees from "../pages/Employees";   
 import AllEmployees from "../pages/AllEmployees.jsx";
+import AdminSettings from "../pages/AdminSettings";
 const MainLayout = () => {
   const [page, setPage] = useState("Dashboard");
 
@@ -73,7 +74,9 @@ const MainLayout = () => {
 
                {page === "Reports" && <Reports />}
                {page === "Add Employee" && <Employees />}
-               {page === "All Employees" && <AllEmployees />}     
+               {page === "All Employees" && <AllEmployees />}
+               {page === "Admin Settings" && <AdminSettings mode="settings" />}
+               {page === "Technical Admin" && <AdminSettings mode="technical" />}     
                 </div>
       </div>
     </div>

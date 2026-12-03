@@ -37,12 +37,15 @@ import AccessTimeIcon from "@mui/icons-material/AccessTime";   // NEW
 import CheckIcon from "@mui/icons-material/Check";   // NEW — Followup "mark done" button
 import DownloadIcon from "@mui/icons-material/Download";
 import FilterListIcon from "@mui/icons-material/FilterList";
+import VisibilityIcon from "@mui/icons-material/Visibility";
 import Switch from "@mui/material/Switch";   // NEW — Client Meeting Mode toggle
 import TeamMonitorTab from "./TeamMonitorTab";   // NEW — Team Monitor tab
-import RecyclingQueueTab from "./RecyclingQueueTab";
+import RecyclingQueueTab from "./LeadControl";
 import ContactAttemptTab from "./ContactAttemptTab";
 import RecyclingLegacy from "./RecyclingLegacy";
 import WalkInDesk from "./WalkInDesk";
+import Overview from "./Overview";      // NEW — redesigned Overview tab
+import LeadDrawer from "./LeadDrawer";  // NEW — right-hand lead panel
 const API = import.meta.env.VITE_API_URL ||
   (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
     ? "http://localhost:5000/api"
@@ -397,7 +400,25 @@ const STICKY_COL = {
   mobile: { width: 130, left: 526 },     // was 446
 };
 
-// Row background color per status — matches the reference screenshots
+// All Leads: columns the user can show/hide. "customer" is always shown.
+const LIST_COLUMNS = [
+  { key: "customer", label: "Customer", required: true },
+  { key: "mobile", label: "Mobile" },
+  { key: "email", label: "Email" },
+  { key: "country", label: "Country" },
+  { key: "service", label: "Service" },
+  { key: "source", label: "Source" },
+  { key: "owner", label: "Owner" },
+  { key: "assigned_by", label: "Assigned by" },
+  { key: "branch", label: "Branch" },
+  { key: "status", label: "Status" },
+  { key: "followup", label: "Next follow-up" },
+  { key: "feedback", label: "Feedback" },
+  { key: "sla", label: "SLA Timer" },
+  { key: "created", label: "Created" },
+  { key: "updated", label: "Updated" },
+];
+const DEFAULT_LIST_COLS = ["customer", "country", "service", "owner", "status", "followup"];
 const statusRowColor = (status) => {
   switch (status) {
     case "Warm": return "#f6d9a7";
@@ -405,6 +426,7 @@ const statusRowColor = (status) => {
     case "Prospect": return "#a9d6d1";
     case "HOLD": return "#e3a6a1";
     case "Pending Agreement": return "#ffffff";
+    case "Closed": return "#e8f5e9";
     case "Dead": return "#d9d9d9";
     default: return "#ffffff";
   }
@@ -1399,7 +1421,7 @@ function NotesDialog({ open, onClose, lead, onSaved }) {
   );
 }
 // ── Departments tab — chairman assigns staff to each of the 5 departments ──
-function DepartmentsTab() {
+export function DepartmentsTab() {
   const [deptList, setDeptList] = useState([]);
   const [staffList, setStaffList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1521,6 +1543,18 @@ function PendingAssignmentTab() {
   const [notesLead, setNotesLead] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);   // NEW
   const [assignOpen, setAssignOpen] = useState(false);  // NEW
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
+  const [colsAnchor, setColsAnchor] = useState(null);
+  const [listCols, setListCols] = useState(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("vjc_pending_columns"));
+      return Array.isArray(v) ? v : DEFAULT_LIST_COLS;
+    } catch { return DEFAULT_LIST_COLS; }
+  });
+  const [followupOpen, setFollowupOpen] = useState(false);
+  const [followupLead, setFollowupLead] = useState(null);
+  const [drawerLead, setDrawerLead] = useState(null);
 
   const fetchPending = async () => {
     setLoading(true);
@@ -1548,11 +1582,110 @@ function PendingAssignmentTab() {
     );
   };
   const toggleSelectAll = () => {
-    setSelectedIds(selectedIds.length === leads.length ? [] : leads.map((l) => l.id));
+    const pageIds = leads.slice(page * rowsPerPage, (page + 1) * rowsPerPage).map((lead) => lead.id);
+    setSelectedIds((previous) =>
+      pageIds.every((id) => previous.includes(id))
+        ? previous.filter((id) => !pageIds.includes(id))
+        : [...new Set([...previous, ...pageIds])]
+    );
   };
 
   const openHistory = (lead) => {
     window.open(`/lead-history/${lead.id}`, "_blank");
+  };
+
+  const toggleListCol = (key) => setListCols((cur) => {
+    const next = cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key];
+    try { localStorage.setItem("vjc_pending_columns", JSON.stringify(next)); } catch { /* private mode */ }
+    return next;
+  });
+
+  const resetListCols = () => {
+    setListCols(DEFAULT_LIST_COLS);
+    try { localStorage.removeItem("vjc_pending_columns"); } catch { /* ignore */ }
+  };
+
+  const handleStatusChange = async (leadId, newStatus) => {
+    // optimistic update
+    setLeads((prev) => prev.map((l) => (l.id === leadId ? { ...l, status: newStatus } : l)));
+    try {
+      await fetch(`${API}/leads/${leadId}/status`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", ...authHeader() },
+        body: JSON.stringify({ status: newStatus }),
+      });
+    } catch {
+      alert("❌ Failed to update status");
+      fetchPending();
+    }
+  };
+
+  const visibleCols = LIST_COLUMNS.filter((c) => c.required || listCols.includes(c.key));
+  const visibleLeads = leads.slice(page * rowsPerPage, (page + 1) * rowsPerPage);
+
+  const cellFor = (key, lead) => {
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const due = lead.next_followup_date ? String(lead.next_followup_date).slice(0, 10) : "";
+    const fmtD = (v) => new Date(v).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" });
+    switch (key) {
+      case "customer": return (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <IconButton
+            size="small"
+            title="Followup / Appointment"
+            onClick={(e) => { e.stopPropagation(); setFollowupLead(lead); setFollowupOpen(true); }}
+            sx={{ bgcolor: "#28a745", color: "#fff", borderRadius: 1, "&:hover": { bgcolor: "#1e7e34" }, width: 28, height: 28 }}
+          >
+            <ShareIcon sx={{ fontSize: 16 }} />
+          </IconButton>
+          <Box sx={{ fontWeight: 600, color: "#174A85" }}>{lead.lead_name}</Box>
+        </Box>
+      );
+      case "mobile": return lead.contact_number || "—";
+      case "email": return lead.email || "—";
+      case "country": return (lead.interested_countries || []).join(", ") || "—";
+      case "service": return lead.service_type || "—";
+      case "source": return lead.source || "—";
+      case "owner": return lead.assigned_to_name || "Not assigned";
+      case "assigned_by": return lead.assigned_by_name || "—";
+      case "branch": return lead.branch || "—";
+      case "status": return (
+        <TextField
+          select size="small" value={lead.status}
+          onChange={(e) => handleStatusChange(lead.id, e.target.value)}
+          sx={{ minWidth: 130, bgcolor: "#fff" }}
+          inputProps={{ "aria-label": `Status for ${lead.lead_name}` }}
+        >
+          {STATUS_OPTIONS.map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
+        </TextField>
+      );
+      case "followup": return (
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+          <span>{due ? fmtD(due) : "—"}</span>
+          {due && due < today && <Chip size="small" label="! Overdue" sx={{ bgcolor: "#FDE8E7", color: "#9A1F18", fontWeight: 600 }} />}
+        </Stack>
+      );
+      case "feedback": return (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, maxWidth: 200, overflow: "hidden" }}>
+          <Typography sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {lead.latest_feedback || "—"}
+          </Typography>
+          {lead.latest_feedback && (
+            <IconButton
+              size="small"
+              onClick={(e) => { e.stopPropagation(); setDrawerLead(lead); }}
+              sx={{ opacity: 0, "&:hover": { opacity: 1 }, transition: "opacity 0.2s" }}
+            >
+              <VisibilityIcon fontSize="small" />
+            </IconButton>
+          )}
+        </Box>
+      );
+      case "sla": return <SlaCountdown deadline={lead.sla_deadline} status={lead.status} />;
+      case "created": return lead.created_at ? fmtD(lead.created_at) : "—";
+      case "updated": return lead.updated_at ? fmtD(lead.updated_at) : "—";
+      default: return "—";
+    }
   };
 
   if (loading) {
@@ -1561,146 +1694,184 @@ function PendingAssignmentTab() {
 
   return (
     <>
-    {/* NEW — manual Assign Enquiry action bar, same as View Enquiry tab */}
-    <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
-      <Button
-        variant="outlined"
-        disabled={selectedIds.length === 0}
-        onClick={() => setAssignOpen(true)}
-      >
-        Assign Enquiry {selectedIds.length > 0 && `(${selectedIds.length})`}
-      </Button>
-    </Box>
-    <TableContainer
-      component={Paper}
-      elevation={0}
-      sx={{ borderRadius: 2, boxShadow: "none", border: "1px solid #e0e0e0" }}
-    >
-      <Table
-        size="small"
-        sx={{
-          tableLayout: "fixed",
-          borderCollapse: "separate",
-          borderSpacing: 0,
-          "& .MuiTableCell-root": {
-            borderRight: "1px solid #c4c4c4",
-            borderBottom: "1px solid #c4c4c4",
-          },
-          "& .MuiTableHead-root .MuiTableCell-root": { borderBottom: "none" },
-        }}
-      >
-                <TableHead sx={{ bgcolor: "#f5f5f5" }}>
-          <TableRow>
-            <TableCell padding="none" sx={{ width: 56, textAlign: "center" }}>
-              <Checkbox
-                checked={leads.length > 0 && selectedIds.length === leads.length}
-                onChange={toggleSelectAll}
-              />
-            </TableCell>
-            <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 190 }}>Created - Updated</TableCell>
-            <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 200 }}>Name</TableCell>
-            <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 130 }}>Mobile</TableCell>
-            <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 320 }}>Email</TableCell>
-            <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 160 }}>Interested Country</TableCell>
-            <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 140 }}>Service Type</TableCell>
-            <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 120 }}>Source</TableCell>
-            <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 160 }}>Status</TableCell>
-            <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 160 }}>Department</TableCell>
-            <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 230 }}>Review</TableCell>
-            <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 180 }}>Branch</TableCell>
-            <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 400 }}>Last Remark</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {leads.length === 0 && (
-            <TableRow>
-              <TableCell colSpan={13} align="center" sx={{ py: 4, color: "text.secondary" }}>
-                No pending leads — everything got assigned.
-              </TableCell>
-            </TableRow>
-          )}
-                    {leads.map((lead) => (
-            <TableRow key={lead.id}>
-              <TableCell padding="none" sx={{ textAlign: "center" }}>
-                <Checkbox
-                  checked={selectedIds.includes(lead.id)}
-                  onChange={() => toggleSelect(lead.id)}
+      <Box sx={{
+        display: "flex",
+        gap: 1.5,
+        mb: 2,
+        px: { xs: 1.5, md: 2 },
+        py: 1.5,
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "space-between",
+        bgcolor: "#fff",
+        border: "1px solid #e2e8f0",
+        borderRadius: 2,
+      }}>
+        <Box>
+          <Typography variant="subtitle1" fontWeight={700} sx={{ color: "#172b4d" }}>Pending assignment</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Enquiries nobody was online to receive. They are assigned when a consultant comes online.
+          </Typography>
+        </Box>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Button
+            variant="contained"
+            disabled={selectedIds.length === 0}
+            onClick={() => setAssignOpen(true)}
+            sx={{ textTransform: "none", bgcolor: "#174A85", "&:hover": { bgcolor: "#123a6a" } }}
+          >
+            Assign enquiry{selectedIds.length > 0 ? ` (${selectedIds.length})` : ""}
+          </Button>
+          <Button
+            variant="outlined"
+            size="small"
+            aria-haspopup="true"
+            onClick={(e) => setColsAnchor(e.currentTarget)}
+            sx={{ minHeight: 40, px: 1.75, textTransform: "none", borderColor: "#cbd5e1", color: "#334155", bgcolor: "#fff" }}
+          >
+            Columns ({visibleCols.length})
+          </Button>
+          <Popover
+            open={!!colsAnchor}
+            anchorEl={colsAnchor}
+            onClose={() => setColsAnchor(null)}
+            anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+          >
+            <Box sx={{ p: 2, display: "flex", flexDirection: "column", minWidth: 220 }}>
+              <Typography fontWeight={700} sx={{ mb: 0.5 }}>Show columns</Typography>
+              {LIST_COLUMNS.filter((c) => !c.required).map((c) => (
+                <FormControlLabel
+                  key={c.key}
+                  control={<Checkbox size="small" checked={listCols.includes(c.key)} onChange={() => toggleListCol(c.key)} />}
+                  label={c.label}
                 />
-              </TableCell>
-              <TableCell sx={{ lineHeight: 1.8 }}>
-                <Typography variant="body2">
-                  {lead.created_at
-                    ? new Date(lead.created_at).toLocaleString("en-GB", {
-                        day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true,
-                      })
-                    : "—"}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {lead.updated_at
-                    ? new Date(lead.updated_at).toLocaleString("en-GB", {
-                        day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true,
-                      })
-                    : "—"}
-                </Typography>
-              </TableCell>
-              <TableCell sx={{ whiteSpace: "nowrap" }}>{lead.lead_name}</TableCell>
-              <TableCell sx={{ whiteSpace: "nowrap" }}>{lead.contact_number}</TableCell>
-              <TableCell sx={{ whiteSpace: "nowrap" }}>{lead.email || "—"}</TableCell>
-              <TableCell>
-                {(lead.interested_countries || []).map((c) => (
-                  <Chip key={c} label={c} size="small" sx={{ mr: 0.5, mb: 0.5 }} />
-                ))}
-              </TableCell>
-              <TableCell>{lead.service_type || "—"}</TableCell>
-              <TableCell>{lead.source}</TableCell>
-              <TableCell>
-                <Chip label={lead.status || "New"} size="small" variant="outlined" />
-              </TableCell>
-              <TableCell>{lead.department_name || "—"}</TableCell>
-              <TableCell>
-                <Stack direction="row" spacing={0.5} alignItems="center">
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<HistoryIcon fontSize="small" />}
-                    onClick={() => openHistory(lead)}
-                    sx={{ textTransform: "none", height: 32, minWidth: "auto", px: 1, borderRadius: 1 }}
-                  >
-                    History
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<StickyNote2Icon fontSize="small" />}
-                    onClick={() => { setNotesLead(lead); setNotesOpen(true); }}
-                    sx={{ textTransform: "none", minWidth: "auto", px: 1, height: 32, borderRadius: 1 }}
-                  >
-                    Notes
-                  </Button>
-                </Stack>
-              </TableCell>
-              <TableCell>{lead.branch || "—"}</TableCell>
-              <TableCell>{lead.last_remark || "—"}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+              ))}
+              <Button size="small" onClick={resetListCols} sx={{ mt: 1, textTransform: "none", alignSelf: "flex-start" }}>Reset to default</Button>
+            </Box>
+          </Popover>
+        </Stack>
+      </Box>
 
-        <NotesDialog
-      open={notesOpen}
-      onClose={() => setNotesOpen(false)}
-      lead={notesLead}
-      onSaved={fetchPending}
-    />
+      {leads.length === 0 ? (
+        <Box sx={{ border: "1px dashed #9FB0C3", borderRadius: "10px", p: 3, textAlign: "center", bgcolor: "#fff" }}>
+          <Typography fontWeight={700}>No leads are waiting for assignment.</Typography>
+          <Typography variant="body2" sx={{ color: "#4F5F73" }}>
+            New enquiries appear here only when nobody is online to receive them.
+          </Typography>
+        </Box>
+      ) : (
+        <TableContainer component={Paper} elevation={0} sx={{ borderRadius: 2, border: "1px solid #DCE4EC", overflowX: "auto", bgcolor: "#fff" }}>
+          <Table size="small" sx={{
+            "& .MuiTableCell-root": { borderBottom: "1px solid #E3EAF1", py: 1.25, px: 1.5, fontSize: 13.5, verticalAlign: "middle" },
+            "& .MuiTableHead-root .MuiTableCell-root": { bgcolor: "#EDF2F7", color: "#4F5F73", fontWeight: 700, fontSize: 12, whiteSpace: "nowrap" },
+            "& .MuiTableBody-root .MuiTableRow-root:hover": { bgcolor: "#F8FBFF" },
+          }}>
+            <TableHead>
+              <TableRow>
+                <TableCell padding="checkbox">
+                  <Checkbox
+                    checked={leads.length > 0 && selectedIds.length === leads.length}
+                    indeterminate={selectedIds.length > 0 && selectedIds.length < leads.length}
+                    onChange={toggleSelectAll}
+                    inputProps={{ "aria-label": "Select all leads" }}
+                  />
+                </TableCell>
+                {visibleCols.map((c) => <TableCell key={c.key}>{c.label}</TableCell>)}
+                <TableCell align="right">Open</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {visibleLeads.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={visibleCols.length + 2} align="center" sx={{ py: 4, color: "text.secondary" }}>
+                    No pending leads — everything got assigned.
+                  </TableCell>
+                </TableRow>
+              )}
+              {visibleLeads.map((lead) => (
+                <TableRow
+                  key={lead.id}
+                  onClick={() => setDrawerLead(lead)}
+                  sx={{
+                    cursor: "pointer",
+                    bgcolor: statusRowColor(lead.status),
+                    "&:hover": { bgcolor: `${statusRowColor(lead.status)} !important` },
+                    "&.MuiTableRow-hover:hover": { bgcolor: `${statusRowColor(lead.status)} !important` },
+                  }}
+                >
+                  <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
+                    <Checkbox
+                      checked={selectedIds.includes(lead.id)}
+                      onChange={() => toggleSelect(lead.id)}
+                      inputProps={{ "aria-label": `Select ${lead.lead_name}` }}
+                    />
+                  </TableCell>
+                  {visibleCols.map((c) => (
+                    <TableCell key={c.key} onClick={c.key === "status" ? (e) => e.stopPropagation() : undefined}>
+                      {cellFor(c.key, lead)}
+                    </TableCell>
+                  ))}
+                  <TableCell align="right">
+                    <Button
+                      size="small" variant="outlined"
+                      onClick={(e) => { e.stopPropagation(); setDrawerLead(lead); }}
+                      sx={{ textTransform: "none", minHeight: 36, borderColor: "#BCC9D6", color: "#174A85" }}
+                    >
+                      Open
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
 
-    {/* NEW — manual assignment, moves lead out of Pending once assigned */}
-    <AssignEnquiryDialog
-      open={assignOpen}
-      onClose={() => setAssignOpen(false)}
-      selectedIds={selectedIds}
-      onAssigned={() => { setSelectedIds([]); fetchPending(); }}
-    />
+      {!loading && leads.length > 0 && (
+        <TablePagination
+          component="div"
+          count={leads.length}
+          page={page}
+          onPageChange={(_, nextPage) => setPage(nextPage)}
+          rowsPerPage={rowsPerPage}
+          onRowsPerPageChange={(event) => {
+            setRowsPerPage(Number(event.target.value));
+            setPage(0);
+          }}
+          rowsPerPageOptions={[25, 50, 100]}
+          sx={{ mt: 1.25, border: "1px solid #e2e8f0", borderRadius: 2, bgcolor: "#fff", "& .MuiTablePagination-toolbar": { minHeight: 48, px: 1.5 }, "& .MuiTablePagination-selectLabel, & .MuiTablePagination-displayedRows": { color: "#64748b", fontSize: 13 } }}
+        />
+      )}
+
+      <NotesDialog
+        open={notesOpen}
+        onClose={() => setNotesOpen(false)}
+        lead={notesLead}
+        onSaved={fetchPending}
+      />
+
+      {/* NEW — manual assignment, moves lead out of Pending once assigned */}
+      <AssignEnquiryDialog
+        open={assignOpen}
+        onClose={() => setAssignOpen(false)}
+        selectedIds={selectedIds}
+        onAssigned={() => { setSelectedIds([]); fetchPending(); }}
+      />
+
+      <FollowupDialog
+        open={followupOpen}
+        onClose={() => setFollowupOpen(false)}
+        lead={followupLead}
+      />
+
+      <LeadDrawer
+        key={drawerLead?.id}
+        lead={drawerLead}
+        onClose={() => setDrawerLead(null)}
+        onFollowup={(l) => { setFollowupLead(l); setFollowupOpen(true); }}
+        onNotes={(l) => { setNotesLead(l); setNotesOpen(true); }}
+        onChanged={fetchPending}
+      />
     </>
   );
 }
@@ -3268,15 +3439,32 @@ function LeadManagement() {
   const [leads, setLeads] = useState([]);
   const [totalLeadCount, setTotalLeadCount] = useState(0);
   const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(50);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
   const [exportEmployees, setExportEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tab, setTab] = useState(() => {
     const openWalkIn = localStorage.getItem("vjc_open_leads_tab") === "walk-in";
     if (openWalkIn) localStorage.removeItem("vjc_open_leads_tab");
-    return openWalkIn ? 6 : 0;
+    return openWalkIn ? 8 : (isChairman ? 4 : 1);
   }); // 0 = Add Enquiry, 1 = View Enquiry
+  const [drawerLead, setDrawerLead] = useState(null); // NEW — lead panel
+  const [colsAnchor, setColsAnchor] = useState(null); // Columns menu
+  const [listCols, setListCols] = useState(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("vjc_leads_columns"));
+      return Array.isArray(v) ? v : DEFAULT_LIST_COLS;
+    } catch { return DEFAULT_LIST_COLS; }
+  });
+  const toggleListCol = (key) => setListCols((cur) => {
+    const next = cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key];
+    try { localStorage.setItem("vjc_leads_columns", JSON.stringify(next)); } catch { /* private mode */ }
+    return next;
+  });
+  const resetListCols = () => {
+    setListCols(DEFAULT_LIST_COLS);
+    try { localStorage.removeItem("vjc_leads_columns"); } catch { /* ignore */ }
+  };
   const [inMeeting, setInMeeting] = useState(false); // NEW — drives the "In meeting" banner
   const [assignOpen, setAssignOpen] = useState(false);  const [selectedIds, setSelectedIds] = useState([]);
   const [leadFilters, setLeadFilters] = useState({
@@ -3505,6 +3693,71 @@ function LeadManagement() {
     );
   });
   const visibleLeads = filteredLeads;
+  const visibleCols = LIST_COLUMNS.filter((c) => c.required || listCols.includes(c.key));
+  const cellFor = (key, lead) => {
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const due = lead.next_followup_date ? String(lead.next_followup_date).slice(0, 10) : "";
+    const fmtD = (v) => new Date(v).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" });
+    switch (key) {
+      case "customer": return (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <IconButton
+            size="small"
+            title="Followup / Appointment"
+            onClick={(e) => { e.stopPropagation(); setFollowupLead(lead); setFollowupOpen(true); }}
+            sx={{ bgcolor: "#28a745", color: "#fff", borderRadius: 1, "&:hover": { bgcolor: "#1e7e34" }, width: 28, height: 28 }}
+          >
+            <ShareIcon sx={{ fontSize: 16 }} />
+          </IconButton>
+          <Box sx={{ fontWeight: 600, color: "#174A85" }}>{lead.lead_name}</Box>
+        </Box>
+      );
+      case "mobile": return lead.contact_number || "—";
+      case "email": return lead.email || "—";
+      case "country": return (lead.interested_countries || []).join(", ") || "—";
+      case "service": return lead.service_type || "—";
+      case "source": return lead.source || "—";
+      case "owner": return lead.assigned_to_name || "Not assigned";
+      case "assigned_by": return lead.assigned_by_name || "—";
+      case "branch": return lead.branch || "—";
+      case "status": return (
+        <TextField
+          select size="small" value={lead.status}
+          onChange={(e) => handleStatusChange(lead.id, e.target.value)}
+          sx={{ minWidth: 130, bgcolor: "#fff" }}
+          inputProps={{ "aria-label": `Status for ${lead.lead_name}` }}
+        >
+          {STATUS_OPTIONS.map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
+        </TextField>
+      );
+      case "followup": return (
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+          <span>{due ? fmtD(due) : "—"}</span>
+          {due && due < today && <Chip size="small" label="! Overdue" sx={{ bgcolor: "#FDE8E7", color: "#9A1F18", fontWeight: 600 }} />}
+        </Stack>
+      );
+      case "feedback": return (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, maxWidth: 200, overflow: "hidden" }}>
+          <Typography sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {lead.latest_feedback || "—"}
+          </Typography>
+          {lead.latest_feedback && (
+            <IconButton
+              size="small"
+              onClick={(e) => { e.stopPropagation(); setDrawerLead(lead); }}
+              sx={{ opacity: 0, "&:hover": { opacity: 1 }, transition: "opacity 0.2s" }}
+            >
+              <VisibilityIcon fontSize="small" />
+            </IconButton>
+          )}
+        </Box>
+      );
+      case "sla": return <SlaCountdown deadline={lead.sla_deadline} status={lead.status} />;
+      case "created": return lead.created_at ? fmtD(lead.created_at) : "—";
+      case "updated": return lead.updated_at ? fmtD(lead.updated_at) : "—";
+      default: return "—";
+    }
+  };
 
   return (
     <Box sx={{ width: "100%", minWidth: 0, pb: 3 }}>
@@ -3524,16 +3777,14 @@ function LeadManagement() {
           >
             Calendar
           </Button>
-          {tab !== 5 && (
-            <Button
-              variant="outlined"
-              size="small"
-              onClick={() => setTab(8)}
-              sx={{ minHeight: 38, px: 1.75, textTransform: "none", fontWeight: 600, color: "#087f75", borderColor: "#9bd8d2", bgcolor: "#f2fbfa", "&:hover": { bgcolor: "#e6f7f5", borderColor: "#56b8ae" } }}
-            >
-              Walk-In
-            </Button>
-          )}
+          <Button
+            variant="contained"
+            size="small"
+            onClick={() => setTab(0)}
+            sx={{ minHeight: 44, px: 2, textTransform: "none", fontWeight: 600, bgcolor: "#0B6E66", boxShadow: "none", "&:hover": { bgcolor: "#095a54", boxShadow: "none" } }}
+          >
+            + New Lead
+          </Button>
           <Button
             variant="contained"
             size="small"
@@ -3553,7 +3804,7 @@ function LeadManagement() {
       <Paper elevation={0} sx={{ mb: 2.5, border: "1px solid #e2e8f0", borderRadius: 2, overflow: "hidden", bgcolor: "#fff" }}>
         <Box sx={{ px: { xs: 1, md: 1.5 }, borderBottom: "1px solid #e8edf3", bgcolor: "#fbfcfe", overflowX: "auto" }}>
           <Tabs
-          value={tab}
+          value={tab === 5 ? 1 : tab === 3 ? 6 : [4, 1, 8, 6, 7].includes(tab) ? tab : false}
           onChange={(_, v) => setTab(v)}
           variant="scrollable"
           scrollButtons="auto"
@@ -3570,6 +3821,11 @@ function LeadManagement() {
                                         {isChairman && <Tab label="Recycling Queue" value={6} />}
                     {isChairman && <Tab label="Legacy Import" value={9} />}
           <Tab label="Log Attempt" value={7} />
+          {isChairman && <Tab label="Overview" value={4} />}
+          <Tab label="All Leads" value={1} />
+          <Tab label="Walk-ins" value={8} />
+          {isChairman && <Tab label="Lead Control" value={6} />}
+          {!isChairman && <Tab label="My Leads" value={7} />}
           </Tabs>
         </Box>
       </Paper>
@@ -3579,7 +3835,19 @@ function LeadManagement() {
           Client Meeting Mode is ON — you are skipped in lead assignment. Turn it OFF after the meeting to start receiving leads again.
         </Alert>
       )}
-      {/* ── Tab 0: Add Enquiry ── */}
+      {(tab === 1 || tab === 5) && (
+        <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
+          <Chip clickable label="Active" onClick={() => setTab(1)} sx={{ height: 36, fontWeight: 600, bgcolor: tab === 1 ? "#174A85" : "#fff", color: tab === 1 ? "#fff" : "#17263A", border: "1px solid #BCC9D6" }} />
+          <Chip clickable label="Dead" onClick={() => setTab(5)} sx={{ height: 36, fontWeight: 600, bgcolor: tab === 5 ? "#174A85" : "#fff", color: tab === 5 ? "#fff" : "#17263A", border: "1px solid #BCC9D6" }} />
+        </Stack>
+      )}
+      {(tab === 6 || tab === 3) && isChairman && (
+        <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
+          <Chip clickable label="Lead Control" onClick={() => setTab(6)} sx={{ height: 36, fontWeight: 600, bgcolor: tab === 6 ? "#174A85" : "#fff", color: tab === 6 ? "#fff" : "#17263A", border: "1px solid #BCC9D6" }} />
+          <Chip clickable label="Pending Assignment" onClick={() => setTab(3)} sx={{ height: 36, fontWeight: 600, bgcolor: tab === 3 ? "#174A85" : "#fff", color: tab === 3 ? "#fff" : "#17263A", border: "1px solid #BCC9D6" }} />
+        </Stack>
+      )}
+      {/* ── Tab 0: New Lead (opened from the "+ New Lead" button) ── */}
 
       {tab === 0 && (
         <AddEnquiryForm
@@ -3598,7 +3866,7 @@ function LeadManagement() {
       {tab === 3 && isChairman && <PendingAssignmentTab />}
 
       {/* ── Tab 4: Team Monitor (chairman / mis-executive only) ── */}
-      {tab === 4 && <TeamMonitorTab onGoPending={isChairman ? () => setTab(3) : undefined} onGoView={() => setTab(1)} />}
+      {tab === 4 && isChairman && <Overview onGoAll={() => setTab(1)} onGoControl={() => setTab(6)} onGoPending={() => setTab(3)} />}
       {/* NEW — Tab 5: Dead Enquiry (chairman + employee) */}
       {tab === 5 && (
         <DeadEnquiryTab
@@ -3614,6 +3882,8 @@ function LeadManagement() {
       {tab === 6 && isChairman && <RecyclingQueueTab canAct={currentUser.role === "chairman"} />}
             {tab === 7 && <ContactAttemptTab />}
       {tab === 9 && isChairman && <RecyclingLegacy />}
+      {tab === 6 && isChairman && <RecyclingQueueTab daily canAct={currentUser.role === "chairman"} />}
+      {tab === 7 && <ContactAttemptTab />}
       {tab === 8 && <WalkInDesk onSaved={fetchLeads} />}
 
       {/* ── Tab 1: View Enquiry ── */}
@@ -3686,6 +3956,34 @@ function LeadManagement() {
             Assign Enquiry {selectedIds.length > 0 && `(${selectedIds.length})`}
           </Button>
         )}
+
+        <Button
+          variant="outlined"
+          size="small"
+          aria-haspopup="true"
+          onClick={(e) => setColsAnchor(e.currentTarget)}
+          sx={{ minHeight: 40, px: 1.75, textTransform: "none", borderColor: "#cbd5e1", color: "#334155", bgcolor: "#fff" }}
+        >
+          Columns ({visibleCols.length})
+        </Button>
+        <Popover
+          open={!!colsAnchor}
+          anchorEl={colsAnchor}
+          onClose={() => setColsAnchor(null)}
+          anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+        >
+          <Box sx={{ p: 2, display: "flex", flexDirection: "column", minWidth: 220 }}>
+            <Typography fontWeight={700} sx={{ mb: 0.5 }}>Show columns</Typography>
+            {LIST_COLUMNS.filter((c) => !c.required).map((c) => (
+              <FormControlLabel
+                key={c.key}
+                control={<Checkbox size="small" checked={listCols.includes(c.key)} onChange={() => toggleListCol(c.key)} />}
+                label={c.label}
+              />
+            ))}
+            <Button size="small" onClick={resetListCols} sx={{ mt: 1, textTransform: "none", alignSelf: "flex-start" }}>Reset to default</Button>
+          </Box>
+        </Popover>
         </Box>
 
         {!loading && (
@@ -3731,300 +4029,65 @@ function LeadManagement() {
           <CircularProgress />
         </Box>
       ) : (
-        <TableContainer
-  component={Paper}
-  elevation={0}
-  sx={{
-    borderRadius: 2,
-    boxShadow: "none",
-    border: "1px solid #e2e8f0",
-    overflowX: "auto",
-  }}
->
-          <Table
-  size="small"
-  stickyHeader
-  sx={{
-    tableLayout: "fixed",
-    borderCollapse: "separate",
-    borderSpacing: 0,
-   "& .MuiTableCell-root": {
-  borderRight: "0 !important",
-  borderBottom: "1px solid #e8edf3",
-  px: 1.5,
-  py: 1.25,
-  fontSize: 13,
-},
-"& .MuiTableBody-root .MuiTableRow-root:hover": { bgcolor: "#f8fbff" },
-"& .MuiTableHead-root .MuiTableCell-root": {
-  borderBottom: "1px solid #e2e8f0",
-  bgcolor: "#f8fafc",
-  color: "#475569",
-  fontWeight: 700,
-  fontSize: 12,
-  py: 1.5,
-  textTransform: "uppercase",
-  letterSpacing: "0.035em",
-},
-  }}
->
-           <TableHead
-  sx={{
-    bgcolor: "#f8fafc",
-    
-    "& th": {
-      borderTop: "none",
-    },
-  }}
->
-  <TableRow>
-<TableCell
-      padding="none"
-      sx={{
-        position: "sticky",
-        left: STICKY_COL.checkbox.left,
-        width: STICKY_COL.checkbox.width,
-        textAlign: "center",
-        zIndex: 3,
-        bgcolor: "#f5f5f5",
-        borderBottom: "none",
-      }}
-    >    <Checkbox
+        <TableContainer component={Paper} elevation={0} sx={{ borderRadius: 2, border: "1px solid #DCE4EC", overflowX: "auto", bgcolor: "#fff" }}>
+          <Table size="small" sx={{
+            "& .MuiTableCell-root": { borderBottom: "1px solid #E3EAF1", py: 1.25, px: 1.5, fontSize: 13.5, verticalAlign: "middle" },
+            "& .MuiTableHead-root .MuiTableCell-root": { bgcolor: "#EDF2F7", color: "#4F5F73", fontWeight: 700, fontSize: 12, whiteSpace: "nowrap" },
+            "& .MuiTableBody-root .MuiTableRow-root:hover": { bgcolor: "#F8FBFF" },
+          }}>
+            <TableHead>
+              <TableRow>
+                <TableCell padding="checkbox">
+                  <Checkbox
                     checked={filteredLeads.length > 0 && filteredLeads.every((lead) => selectedIds.includes(lead.id))}
                     onChange={toggleSelectAll}
+                    inputProps={{ "aria-label": "Select all leads" }}
                   />
                 </TableCell>
-<TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", position: "sticky", left: STICKY_COL.action.left, width: STICKY_COL.action.width, zIndex: 3, bgcolor: "#f5f5f5", borderRight: "1px solid #c4c4c4", textAlign: "center" }}>Action</TableCell>
-<TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", position: "sticky", left: STICKY_COL.created.left, width: STICKY_COL.created.width, zIndex: 3, bgcolor: "#f5f5f5", borderRight: "1px solid #c4c4c4" }}>Created - Updated</TableCell>
-<TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", position: "sticky", left: STICKY_COL.name.left, width: STICKY_COL.name.width, zIndex: 3, bgcolor: "#f5f5f5", borderRight: "1px solid #c4c4c4" }}>Name</TableCell>
-
-<TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", position: "sticky", left: STICKY_COL.mobile.left, width: STICKY_COL.mobile.width, zIndex: 3, bgcolor: "#f5f5f5", borderRight: "1px solid #c4c4c4" }}>Mobile</TableCell>
-<TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 320, pl: 3 }}>Email</TableCell>
-                <TableCell
-  sx={{
-    fontWeight: 700,
-    whiteSpace: "nowrap",
-    width: 160,
-    pl: 2,
-  }}
->
-  Interested Country
-</TableCell>
-                <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 140 }}>Service Type</TableCell>
-                <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 120 }}>Source</TableCell>
-                <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 160 }}>Status</TableCell>
-                <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 120 }}>Assigned By</TableCell>
-                <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 120 }}>Assigned To</TableCell>
-                <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 110 }}>SLA Timer</TableCell>
-                <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 230 }}>Review</TableCell>
-                <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 180 }}>Branch</TableCell>
-                <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap", width: 400 }}>Last Remark</TableCell>
+                {visibleCols.map((c) => <TableCell key={c.key}>{c.label}</TableCell>)}
+                <TableCell align="right">Open</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {filteredLeads.length === 0 && (
                 <TableRow>
-<TableCell colSpan={15} align="center" sx={{ py: 4, color: "text.secondary" }}>                    No enquiries found. Click "+ Add Enquiry" to create one.
+                  <TableCell colSpan={visibleCols.length + 2} align="center" sx={{ py: 4, color: "text.secondary" }}>
+                    No enquiries found. Click "+ New Lead" to create one.
                   </TableCell>
                 </TableRow>
               )}
               {visibleLeads.map((lead) => (
-                <TableRow key={lead.id} sx={{ bgcolor: statusRowColor(lead.status) }}>
-<TableCell
-                    padding="none"
-                    sx={{ position: "sticky", left: STICKY_COL.checkbox.left, width: STICKY_COL.checkbox.width, textAlign: "center", zIndex: 1, bgcolor: statusRowColor(lead.status) }}
-                  >
+                <TableRow
+                  key={lead.id}
+                  onClick={() => setDrawerLead(lead)}
+                  sx={{
+                    cursor: "pointer",
+                    bgcolor: statusRowColor(lead.status),
+                    "&:hover": { bgcolor: `${statusRowColor(lead.status)} !important` },
+                    "&.MuiTableRow-hover:hover": { bgcolor: `${statusRowColor(lead.status)} !important` },
+                  }}
+                >
+                  <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
                     <Checkbox
                       checked={selectedIds.includes(lead.id)}
                       onChange={() => toggleSelect(lead.id)}
+                      inputProps={{ "aria-label": `Select ${lead.lead_name}` }}
                     />
                   </TableCell>
-                  {/* NEW — Action column (share icon) */}
-                  <TableCell
-                    padding="none"
-                    sx={{
-                      position: "sticky",
-                      left: STICKY_COL.action.left,
-                      width: STICKY_COL.action.width,
-                      zIndex: 1,
-                      bgcolor: statusRowColor(lead.status),
-                      textAlign: "center",
-                      borderRight: "1px solid #c4c4c4",
-                    }}
-                  >
-                    <IconButton
-                      size="small"
-                      title="Followup / Appointment"
-                      onClick={() => { setFollowupLead(lead); setFollowupOpen(true); }}
-                      sx={{ bgcolor: "#28a745", color: "#fff", borderRadius: 1, "&:hover": { bgcolor: "#1e7e34" } }}
+                  {visibleCols.map((c) => (
+                    <TableCell key={c.key} onClick={c.key === "status" ? (e) => e.stopPropagation() : undefined}>
+                      {cellFor(c.key, lead)}
+                    </TableCell>
+                  ))}
+                  <TableCell align="right">
+                    <Button
+                      size="small" variant="outlined"
+                      onClick={(e) => { e.stopPropagation(); setDrawerLead(lead); }}
+                      sx={{ textTransform: "none", minHeight: 36, borderColor: "#BCC9D6", color: "#174A85" }}
                     >
-                      <ShareIcon fontSize="small" />
-                    </IconButton>
+                      Open
+                    </Button>
                   </TableCell>
-                 <TableCell
-  
-  sx={{
-    position: "sticky",
-    left: STICKY_COL.created.left,
-    width: STICKY_COL.created.width,
-    zIndex: 1,
-    bgcolor: statusRowColor(lead.status),
-    lineHeight: 1.8,
-    borderRight: "1px solid #c4c4c4",
-  }}
->
-  <Typography variant="body2">
-    {lead.created_at
-      ? new Date(lead.created_at).toLocaleString("en-GB", {
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: true,
-        })
-      : "—"}
-  </Typography>
-
-  <Typography variant="body2" color="text.secondary">
-    {lead.updated_at
-      ? new Date(lead.updated_at).toLocaleString("en-GB", {
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: true,
-        })
-      : "—"}
-  </Typography>
-</TableCell>
-<TableCell
-  sx={{
-    position: "sticky",
-    left: STICKY_COL.name.left,
-    width: STICKY_COL.name.width,
-    zIndex: 1,
-    bgcolor: statusRowColor(lead.status),
-    whiteSpace: "nowrap",
-    borderRight: "1px solid #c4c4c4",
-  }}
->
-  {lead.lead_name}
-</TableCell>                 
-<TableCell
-  sx={{
-    position: "sticky",
-    left: STICKY_COL.mobile.left,
-    width: STICKY_COL.mobile.width,
-    zIndex: 1,
-    bgcolor: statusRowColor(lead.status),
-    whiteSpace: "nowrap",
-    borderRight: "1px solid #c4c4c4",
-  }}
->
-  {lead.contact_number}
-</TableCell>
-<TableCell
-  sx={{
-    pl: 3,
-    width: 320,
-    whiteSpace: "nowrap",
-  }}
->
-  {lead.email || "—"}
-</TableCell>
-                  <TableCell sx={{ pl: 2 }}>
-  {(lead.interested_countries || []).map((c) => (
-    <Chip key={c} label={c} size="small" sx={{ mr: 0.5, mb: 0.5 }} />
-  ))}
-</TableCell>
-                  <TableCell>{lead.service_type || "—"}</TableCell>
-                  <TableCell>{lead.source}</TableCell>
-                  <TableCell>
-                    <TextField
-                      select size="small" value={lead.status}
-                      onChange={(e) => handleStatusChange(lead.id, e.target.value)}
-                      sx={{ minWidth: 140, bgcolor: "#fff" }}
-                    >
-                      {STATUS_OPTIONS.map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
-                    </TextField>
-                  </TableCell>
-                  <TableCell>{lead.assigned_by_name || "—"}</TableCell>
-                  <TableCell>{lead.assigned_to_name || "Not Assigned"}</TableCell>
-                  <TableCell>
-                    <SlaCountdown deadline={lead.sla_deadline} status={lead.status} />
-                  </TableCell>
-                  <TableCell>
-                    <Stack
-  direction="row"
-  spacing={0.5}
-  alignItems="center"
->
-                      <Button
-  size="small"
-  variant="outlined"
-  startIcon={<HistoryIcon fontSize="small" />}
-  onClick={() => openHistory(lead)}
-  sx={{
-    textTransform: "none",
-    height: 32,
-    minWidth: "auto",
-    px: 1,
-    borderRadius: 1,
-  }}
->
-  History
-</Button>
-                      {/* Assumption: backend GET /leads should also return
-                          notes_count per lead. Falls back to 0 if missing. */}
-                      <Button
-  size="small"
-  variant="outlined"
-  startIcon={<StickyNote2Icon fontSize="small" />}
-  onClick={() => {
-    setNotesLead(lead);
-    setNotesOpen(true);
-  }}
-  sx={{
-    textTransform: "none",
-    minWidth: "auto",
-    px: 1,
-    height: 32,
-    borderRadius: 1,
-    display: "flex",
-    alignItems: "center",
-    gap: 0.5,
-  }}
->
-  <span>Notes</span>
-
-  <Box
-    sx={{
-      width: 16,
-      height: 16,
-      borderRadius: "3px",
-      bgcolor: "#1a2472",
-      color: "#fff",
-      fontSize: "10px",
-      fontWeight: 700,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      lineHeight: 1,
-    }}
-  >
-    {lead.notes_count || 0}
-  </Box>
-</Button>
-                    </Stack>
-                  </TableCell>
-                  <TableCell>{lead.branch || "—"}</TableCell>
-                  {/* No remarks/comments system exists in the backend yet — this
-                      column is a placeholder so the layout matches the reference.
-                      Tell me if you want a real "Add Remark" feature built
-                      (needs a small new table + API, not wired up yet). */}
-                  <TableCell>{lead.last_remark || "—"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -4049,6 +4112,14 @@ function LeadManagement() {
       )}
       </>
       )}
+
+      <LeadDrawer
+        lead={drawerLead}
+        onClose={() => setDrawerLead(null)}
+        onFollowup={(l) => { setFollowupLead(l); setFollowupOpen(true); }}
+        onNotes={(l) => { setNotesLead(l); setNotesOpen(true); }}
+        onChanged={fetchLeads}
+      />
 
       <AssignEnquiryDialog
         open={assignOpen}
