@@ -3625,14 +3625,23 @@ function LeadManagement() {
 
   // Follow-up activity: what staff RECORDED on the chosen day(s), with the text, not entries merely scheduled for that day
   const downloadFollowupActivity = async () => {
-    const hasDay = leadFilters.followup === "date" && leadFilters.followupDate;
+    const hasDay = Boolean(leadFilters.followupDate);
     const hasRange = leadFilters.dateMode === "range" && leadFilters.startDate && leadFilters.endDate;
-    if (!hasDay && !hasRange) {
-      alert("Choose a follow-up date (Follow-up → By date) or a date range to download follow-up activity.");
+    let dateFrom;
+    let dateTo;
+    if (hasDay) {
+      dateFrom = dateTo = leadFilters.followupDate;
+    } else if (hasRange) {
+      dateFrom = leadFilters.startDate;
+      dateTo = leadFilters.endDate;
+    } else if (leadFilters.month) {
+      const [y, m] = leadFilters.month.split("-").map(Number);
+      dateFrom = `${leadFilters.month}-01`;
+      dateTo = `${leadFilters.month}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
+    } else {
+      alert("Choose a follow-up date or a date range to download follow-up activity.");
       return;
     }
-    const dateFrom = hasDay ? leadFilters.followupDate : leadFilters.startDate;
-    const dateTo = hasDay ? leadFilters.followupDate : leadFilters.endDate;
     setDownloading(true);
     try {
       const params = new URLSearchParams({ dateFrom, dateTo });
