@@ -88,7 +88,7 @@ const DEPARTMENTS = [
   { label: "Forex Enquiries", subOptions: [] },
 ];
 
-const COUNTRIES = [
+export const COUNTRIES = [
   "Afghanistan",
   "Albania",
   "Algeria",
@@ -1011,6 +1011,28 @@ function AddEnquiryForm({ onSaved, isChairman }) {
             </BoxedField>
           </Grid>
 
+          <Grid item xs={12} sm={6} md={4}>
+            <BoxedField icon={<PublicIcon fontSize="small" />} label="Interested Country">
+              <TextField
+                select
+                variant="standard"
+                fullWidth
+                sx={boxedFieldSx}
+                value={form.interested_countries[0] || ""}
+                onChange={(e) =>
+                  setForm({ ...form, interested_countries: e.target.value ? [e.target.value] : [] })
+                }
+                SelectProps={{ displayEmpty: true }}
+                InputProps={{ disableUnderline: true }}
+              >
+                <MenuItem value=""><em>Select Country</em></MenuItem>
+                {COUNTRIES.map((c) => (
+                  <MenuItem key={c} value={c}>{c}</MenuItem>
+                ))}
+              </TextField>
+            </BoxedField>
+          </Grid>
+
           {/* NEW — Direct Assign, chairman/mis-executive only. Leave blank
               for normal round-robin behaviour (unchanged for everyone else). */}
           {isChairman && (
@@ -1078,7 +1100,7 @@ function AddEnquiryForm({ onSaved, isChairman }) {
                 setForm({
                   ...form,
                   service_type: dept,
-                  interested_countries: subOpt ? [subOpt] : [],
+                  interested_countries: subOpt ? [subOpt] : form.interested_countries,
                 })
               }
             />
@@ -1094,8 +1116,6 @@ function AddEnquiryForm({ onSaved, isChairman }) {
             </BoxedField>
           </Grid>
 
-          {/* Interested Country — full width row, own box, matches reference */}
-         
         </Grid>
 
         <Divider sx={{ my: 3 }} />
@@ -3495,7 +3515,7 @@ function LeadManagement() {
   useEffect(() => {
     const openWalkIn = () => {
       localStorage.removeItem("vjc_open_leads_tab");
-      setTab(6);
+      setTab(8);
     };
     window.addEventListener("vjc-open-walkin", openWalkIn);
     return () => window.removeEventListener("vjc-open-walkin", openWalkIn);
@@ -3804,7 +3824,7 @@ function LeadManagement() {
       <Paper elevation={0} sx={{ mb: 2.5, border: "1px solid #e2e8f0", borderRadius: 2, overflow: "hidden", bgcolor: "#fff" }}>
         <Box sx={{ px: { xs: 1, md: 1.5 }, borderBottom: "1px solid #e8edf3", bgcolor: "#fbfcfe", overflowX: "auto" }}>
           <Tabs
-value={tab === 5 ? 1 : (tab === 3 || tab === 9) ? 6 : [4, 1, 8, 6, 7].includes(tab) ? tab : false}
+            value={tab === 5 ? 1 : (tab === 3 || tab === 9) ? 6 : [4, 1, 8, 6, 7].includes(tab) ? tab : false}
           onChange={(_, v) => setTab(v)}
           variant="scrollable"
           scrollButtons="auto"
@@ -3831,7 +3851,7 @@ value={tab === 5 ? 1 : (tab === 3 || tab === 9) ? 6 : [4, 1, 8, 6, 7].includes(t
           <Chip clickable label="Dead" onClick={() => setTab(5)} sx={{ height: 36, fontWeight: 600, bgcolor: tab === 5 ? "#174A85" : "#fff", color: tab === 5 ? "#fff" : "#17263A", border: "1px solid #BCC9D6" }} />
         </Stack>
       )}
-           {(tab === 6 || tab === 3 || tab === 9) && isChairman && (
+      {(tab === 6 || tab === 3 || tab === 9) && isChairman && (
         <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
           <Chip clickable label="Lead Control" onClick={() => setTab(6)} sx={{ height: 36, fontWeight: 600, bgcolor: tab === 6 ? "#174A85" : "#fff", color: tab === 6 ? "#fff" : "#17263A", border: "1px solid #BCC9D6" }} />
           <Chip clickable label="Pending Assignment" onClick={() => setTab(3)} sx={{ height: 36, fontWeight: 600, bgcolor: tab === 3 ? "#174A85" : "#fff", color: tab === 3 ? "#fff" : "#17263A", border: "1px solid #BCC9D6" }} />
@@ -3874,6 +3894,7 @@ value={tab === 5 ? 1 : (tab === 3 || tab === 9) ? 6 : [4, 1, 8, 6, 7].includes(t
             {tab === 7 && <ContactAttemptTab />}
       {tab === 9 && isChairman && <RecyclingLegacy />}
       {tab === 8 && <WalkInDesk onSaved={fetchLeads} />}
+      {tab === 9 && isChairman && <RecyclingLegacy />}
 
       {/* ── Tab 1: View Enquiry ── */}
       {tab === 1 && (

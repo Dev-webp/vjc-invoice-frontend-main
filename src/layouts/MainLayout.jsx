@@ -18,7 +18,7 @@ import Expenses from "../pages/Expenses";
 import Reports from "../pages/Reports";
 import Employees from "../pages/Employees";   
 import AllEmployees from "../pages/AllEmployees.jsx";
-import AdminSettings from "../pages/AdminSettings";
+import AdminSettings from "../pages/AdminSettings.jsx";
 const MainLayout = () => {
   const [page, setPage] = useState("Dashboard");
 

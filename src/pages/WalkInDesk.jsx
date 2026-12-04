@@ -13,6 +13,7 @@ import {
   Assignment as AssignmentIcon,
   CheckCircle as CheckCircleIcon,
 } from '@mui/icons-material';
+import { COUNTRIES } from './Leads';
 
 const API = import.meta.env.VITE_API_URL ||
   (['localhost', '127.0.0.1'].includes(window.location.hostname)
@@ -284,7 +285,7 @@ const statusColor = (status) => ({
 }[status] || 'default');
 
 export default function WalkInDesk({ onSaved }) {
-  const [form, setForm] = useState({ name: '', mobile: '', gender: '', purpose: '', service: '', countryCode: '+91' });
+  const [form, setForm] = useState({ name: '', mobile: '', gender: '', purpose: '', service: '', destination_country: '', countryCode: '+91' });
   const [matches, setMatches] = useState([]);
   const [leadId, setLeadId] = useState('');
   const [previousLeadId, setPreviousLeadId] = useState('');
@@ -380,7 +381,8 @@ export default function WalkInDesk({ onSaved }) {
     setCreateNewService(false);
     setPreferredConsultantId(selectedMatch.assigned_to ? String(selectedMatch.assigned_to) : '');
     setConsultantId('');
-    setForm((current) => ({ ...current, name: selectedMatch.lead_name || current.name, gender: current.gender || selectedMatch.gender || '', service: displayService(selectedMatch.service_type) }));
+    const prevCountries = (() => { try { const ic = selectedMatch.interested_countries; const arr = typeof ic === 'string' ? JSON.parse(ic) : ic; return Array.isArray(arr) ? arr : []; } catch { return []; } })();
+    setForm((current) => ({ ...current, name: selectedMatch.lead_name || current.name, gender: current.gender || selectedMatch.gender || '', service: displayService(selectedMatch.service_type), destination_country: current.destination_country || prevCountries[0] || '' }));
     setMatchDialogOpen(false);
   };
 
@@ -407,7 +409,7 @@ export default function WalkInDesk({ onSaved }) {
       if (!response.ok || !data.success) throw new Error(data.message || 'Could not register walk-in');
       setMessage('Walk-in checked in successfully.');
       setAddOpen(false);
-      setForm({ name: '', mobile: '', gender: '', purpose: '', service: '', countryCode: '+91' });
+      setForm({ name: '', mobile: '', gender: '', purpose: '', service: '', destination_country: '', countryCode: '+91' });
       setMatches([]); setLeadId(''); setConsultantId('');
       setPreviousLeadId('');
       setCreateNewService(false); setPreferredConsultantId('');
@@ -777,6 +779,19 @@ export default function WalkInDesk({ onSaved }) {
                         >
                           {form.service && !services.includes(form.service) && <MenuItem value={form.service}>{form.service}</MenuItem>}
                           {services.map((service) => <MenuItem key={service} value={service}>{service}</MenuItem>)}
+                        </Select>
+                      </FormControl>
+                      <FormControl fullWidth>
+                        <InputLabel id="walkin-destination-label">Destination Country</InputLabel>
+                        <Select
+                          labelId="walkin-destination-label"
+                          label="Destination Country"
+                          value={form.destination_country}
+                          onChange={setField('destination_country')}
+                          sx={{ borderRadius: 2 }}
+                        >
+                          <MenuItem value="">— Select —</MenuItem>
+                          {COUNTRIES.map((country) => <MenuItem key={country} value={country}>{country}</MenuItem>)}
                         </Select>
                       </FormControl>
                     </Stack>
