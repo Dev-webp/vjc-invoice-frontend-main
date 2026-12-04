@@ -1169,7 +1169,7 @@ function AssignEnquiryDialog({ open, onClose, selectedIds, onAssigned }) {
       });
       const data = await res.json();
       if (data.success) {
-        onAssigned();
+        onAssigned(data.updated, staffForBranch.find((s) => String(s.id) === String(staffId))?.name || "");
         onClose();
       } else {
         alert("❌ " + (data.message || "Failed to assign"));
@@ -4135,7 +4135,17 @@ function LeadManagement() {
         open={assignOpen}
         onClose={() => setAssignOpen(false)}
         selectedIds={selectedIds}
-        onAssigned={() => { setSelectedIds([]); fetchLeads(); }}
+        onAssigned={(updated, staffName) => {
+          setSelectedIds([]);
+          if (Array.isArray(updated) && updated.length) {
+            const byId = new Map(updated.map((u) => [u.id, u]));
+            setLeads((prev) => prev.map((l) => {
+              const u = byId.get(l.id);
+              return u ? { ...l, ...u, assigned_to_name: staffName || l.assigned_to_name } : l;
+            }));
+          }
+          fetchLeads();
+        }}
       />
 
            <NotesDialog
