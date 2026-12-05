@@ -197,8 +197,8 @@ const Sidebar = ({ setPage, activePage }) => {
     localStorage.getItem("vjc_invoice_user")
   );
 console.log("Logged User =", user);
-  const menuItems =
-  (user?.role === "chairman" || user?.role === "mis-executive")
+  const privilegedItems =
+    (user?.role === "chairman" || user?.role === "mis-executive")
     ? [
         { name: "Dashboard", icon: <DashboardIcon /> },
         { name: "Leads", icon: <PersonSearchIcon /> },
@@ -227,6 +227,11 @@ console.log("Logged User =", user);
         { name: "Payments Received", icon: <PaymentsIcon /> },
         { name: "Reports", icon: <AssessmentIcon /> },
       ];
+  // Admin Settings & Technical Admin are chairman-only — hide from MIS executives
+  const menuItems =
+    user?.role === "mis-executive"
+      ? privilegedItems.filter((i) => i.name !== "Admin Settings" && i.name !== "Technical Admin")
+      : privilegedItems;
       const nameToPermKey = {
     "Dashboard": "dashboard",
      "Leads": "customers",  // Changed from "leads" to "customers" to match HRMS
