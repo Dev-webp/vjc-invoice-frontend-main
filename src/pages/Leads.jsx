@@ -3702,6 +3702,9 @@ function LeadManagement() {
   };
 
   const downloadLeadsExcel = async () => {
+    if (leadFilters.followup === "date" && leadFilters.followupDate) {
+      return downloadFollowupActivity();
+    }
     setDownloading(true);
     try {
       const params = buildLeadFilterParams(true);
@@ -4263,14 +4266,6 @@ function LeadManagement() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setExcelDialogOpen(false)}>Cancel</Button>
-          <Button
-            variant="outlined"
-            onClick={downloadFollowupActivity}
-            disabled={downloading}
-            startIcon={<DownloadIcon />}
-          >
-            Follow-up activity
-          </Button>
           <Button
             variant="contained"
             onClick={downloadLeadsExcel}
