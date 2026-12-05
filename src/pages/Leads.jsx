@@ -749,7 +749,7 @@ function AddEnquiryForm({ onSaved, isChairman }) {
       const currentUser = getCurrentUser();
       const userId = currentUser.id || currentUser.userId || currentUser._id;
       // If not chairman, assign lead directly to the creator (skip round-robin)
-      const directAssignStaffId = !isChairman ? userId : undefined;
+const directAssignStaffId = !isChairman ? userId : (form.direct_assign_staff_id || undefined);
       const res = await fetch(`${API}/leads`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeader() },
