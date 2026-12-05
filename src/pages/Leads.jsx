@@ -1817,13 +1817,12 @@ function PendingAssignmentTab() {
                   />
                 </TableCell>
                 {visibleCols.map((c) => <TableCell key={c.key}>{c.label}</TableCell>)}
-                <TableCell align="right">Open</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {visibleLeads.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={visibleCols.length + 2} align="center" sx={{ py: 4, color: "text.secondary" }}>
+                  <TableCell colSpan={visibleCols.length + 1} align="center" sx={{ py: 4, color: "text.secondary" }}>
                     No pending leads — everything got assigned.
                   </TableCell>
                 </TableRow>
@@ -1851,15 +1850,6 @@ function PendingAssignmentTab() {
                       {cellFor(c.key, lead)}
                     </TableCell>
                   ))}
-                  <TableCell align="right">
-                    <Button
-                      size="small" variant="outlined"
-                      onClick={(e) => { e.stopPropagation(); setDrawerLead(lead); }}
-                      sx={{ textTransform: "none", minHeight: 36, borderColor: "#BCC9D6", color: "#174A85" }}
-                    >
-                      Open
-                    </Button>
-                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -4157,7 +4147,7 @@ function LeadManagement() {
                   />
                 </TableCell>
                 {visibleCols.map((c) => <TableCell key={c.key}>{c.label}</TableCell>)}
-                <TableCell align="right">Open</TableCell>
+                <TableCell align="right">Edit</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -4202,13 +4192,6 @@ function LeadManagement() {
                           Edit
                         </Button>
                       )}
-                      <Button
-                        size="small" variant="outlined"
-                        onClick={(e) => { e.stopPropagation(); setDrawerLead(lead); }}
-                        sx={{ textTransform: "none", minHeight: 36, borderColor: "#BCC9D6", color: "#174A85" }}
-                      >
-                        Open
-                      </Button>
                     </Stack>
                   </TableCell>
                 </TableRow>
