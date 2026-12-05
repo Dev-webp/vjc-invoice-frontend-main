@@ -4173,13 +4173,15 @@ function LeadManagement() {
                   ))}
                   <TableCell align="right">
                     <Stack direction="row" spacing={0.5} justifyContent="flex-end">
-                      <Button
-                        size="small" variant="outlined"
-                        onClick={(e) => { e.stopPropagation(); setEditLead(lead); }}
-                        sx={{ textTransform: "none", minHeight: 36, borderColor: "#BCC9D6", color: "#174A85" }}
-                      >
-                        Edit
-                      </Button>
+                      {isChairman && (
+                        <Button
+                          size="small" variant="outlined"
+                          onClick={(e) => { e.stopPropagation(); setEditLead(lead); }}
+                          sx={{ textTransform: "none", minHeight: 36, borderColor: "#BCC9D6", color: "#174A85" }}
+                        >
+                          Edit
+                        </Button>
+                      )}
                       <Button
                         size="small" variant="outlined"
                         onClick={(e) => { e.stopPropagation(); setDrawerLead(lead); }}
