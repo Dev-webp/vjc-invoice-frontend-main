@@ -465,6 +465,10 @@ useEffect(() => {
     setSelectedService(svc);
     setPricePreview(null);
     if (!svc) return;
+    // Always prefill the fee from the service master, even if the price preview fails.
+    if (svc.price !== undefined && svc.price !== null && svc.price !== "") {
+      setForm((prev) => ({ ...prev, totalAmount: String(svc.price) }));
+    }
     try {
       const token = localStorage.getItem("vjc_invoice_auth");
       const res = await fetch(`${API}/items/${svc.id}/price`, {
@@ -473,11 +477,9 @@ useEffect(() => {
       const data = await res.json();
       if (data.success) {
         setPricePreview(data);
-        // Prefill the fee from the service master — staff can still adjust for
-        // non-service line items, but the default is the real price.
         setForm((prev) => ({ ...prev, totalAmount: String(data.fee_paise / 100) }));
       }
-    } catch { /* preview is best-effort */ }
+    } catch { /* preview is best-effort; fee already prefilled above */ }
   };
 
   const activeCustomer = selectedCustomer || customer;
