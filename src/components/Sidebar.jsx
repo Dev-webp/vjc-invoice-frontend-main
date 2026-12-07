@@ -250,6 +250,28 @@ const finalMenuItems =
       ? menuItems
       : menuItems.filter((item) => user?.permissions?.[nameToPermKey[item.name]]);
 
+  // Badge: count of today's walk-ins assigned to this employee that still need action
+  const isPrivilegedRole = user?.role === "chairman" || user?.role === "mis-executive";
+  const [walkInCount, setWalkInCount] = useState(0);
+  useEffect(() => {
+    if (isPrivilegedRole) { setWalkInCount(0); return; }
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch(`${API}/walk-ins/visits`, { headers: authHeader() });
+        const d = await res.json();
+        if (!alive || !d.success) return;
+        const pending = (d.visits || []).filter((v) =>
+          ["waiting", "assigned"].includes(String(v.status || "").toLowerCase())
+        );
+        setWalkInCount(pending.length);
+      } catch { /* silent */ }
+    };
+    load();
+    const t = setInterval(load, 30000);
+    return () => { alive = false; clearInterval(t); };
+  }, [isPrivilegedRole]);
+
   const handleLogout = async () => {
     const user = (() => { try { return JSON.parse(localStorage.getItem("vjc_invoice_user") || "{}"); } catch { return {}; } })();
     try {
@@ -326,6 +348,21 @@ const finalMenuItems =
             <span style={{ fontSize: "18px", whiteSpace: "nowrap" }}>
               {item.name}
             </span>
+            {["Leads", "Walk-In Desk"].includes(item.name) && walkInCount > 0 && (
+              <span style={{
+                marginLeft: "auto",
+                background: "#F5820C",
+                color: "#fff",
+                borderRadius: 999,
+                padding: "2px 9px",
+                fontSize: 12,
+                fontWeight: 700,
+                minWidth: 22,
+                textAlign: "center",
+              }}>
+                {walkInCount}
+              </span>
+            )}
           </div>
         ))}
       </div>
