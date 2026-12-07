@@ -5,8 +5,8 @@ import CallIcon from "@mui/icons-material/Call";
 import { SideDrawer, StatusChip, UI, WhatsAppIconButton, WhatsAppLink } from "../components/ui";
 import { LogDialog } from "./ContactAttemptTab";
 import { TimelineDialog } from "./RecyclingQueueTab";
-import { InvoiceDialog } from "./Customers";
 import SaleWizardDialog from "./SaleWizardDialog";
+import DiscountRequestDialog from "./DiscountRequestDialog";
 
 const API = import.meta.env.VITE_API_URL ||
   (["localhost", "127.0.0.1"].includes(window.location.hostname)
@@ -148,10 +148,9 @@ export default function LeadDrawer({ lead, onClose, onFollowup, onNotes, onChang
       {dlg === "attempt" && <LogDialog lead={lead} preset={{}} busy={busy} onClose={() => setDlg(null)} onSubmit={submitAttempt} />}
       {dlg === "timeline" && <TimelineDialog lead={lead} onClose={() => setDlg(null)} />}
       {dlg === "discount" && (
-        <InvoiceDialog
+        <DiscountRequestDialog
           open
           lead={lead}
-          forceDiscountOnly
           onClose={() => setDlg(null)}
           onSuccess={() => { setDlg(null); onChanged?.(); }}
         />
