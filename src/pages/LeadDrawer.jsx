@@ -6,6 +6,7 @@ import { SideDrawer, StatusChip, UI, WhatsAppIconButton, WhatsAppLink } from "..
 import { LogDialog } from "./ContactAttemptTab";
 import { TimelineDialog } from "./RecyclingQueueTab";
 import { InvoiceDialog } from "./Customers";
+import SaleWizardDialog from "./SaleWizardDialog";
 
 const API = import.meta.env.VITE_API_URL ||
   (["localhost", "127.0.0.1"].includes(window.location.hostname)
@@ -156,10 +157,9 @@ export default function LeadDrawer({ lead, onClose, onFollowup, onNotes, onChang
         />
       )}
       {dlg === "sale" && (
-        <InvoiceDialog
+        <SaleWizardDialog
           open
           lead={lead}
-          forceDiscountOnly={false}
           onClose={() => setDlg(null)}
           onSuccess={() => { setDlg(null); onChanged?.(); }}
         />
