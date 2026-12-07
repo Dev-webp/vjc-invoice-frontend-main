@@ -459,14 +459,14 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
             ["Lead", lead?.lead_name || "—"],
             ["Customer", activeCustomer?.name || cust.name || "Not set"],
             ["Service", services.find((s) => String(s.id) === String(inv.serviceId))?.service_name || "Not set"],
-            ["Total amount", money(calc.fee / 100)],
-            calc.exT ? ["Additional services", money(calc.exT / 100)] : null,
-            calc.disc ? ["Discount", `− ${money(calc.disc / 100)}`] : null,
-            ["Invoice amount", money(calc.net / 100)],
-            [calc.inter ? `IGST (${calc.rate}%)` : `CGST + SGST (${calc.rate}%)`, money(calc.tax / 100)],
-            calc.passT ? ["Pass-through (no GST)", money(calc.passT / 100)] : null,
-            ["Grand total", money(calc.grand / 100), true],
-            ["Paid", money(calc.paid / 100)],
+            ["Total amount", money(calc.fee)],
+            calc.exT ? ["Additional services", money(calc.exT)] : null,
+            calc.disc ? ["Discount", `− ${money(calc.disc)}`] : null,
+            ["Invoice amount", money(calc.net)],
+            [calc.inter ? `IGST (${calc.rate}%)` : `CGST + SGST (${calc.rate}%)`, money(calc.tax)],
+            calc.passT ? ["Pass-through (no GST)", money(calc.passT)] : null,
+            ["Grand total", money(calc.grand), true],
+            ["Paid", money(calc.paid)],
           ].filter(Boolean).map(([l, v, strong]) => (
             <Box key={l} sx={{ display: "flex", justifyContent: "space-between", py: 0.4, borderBottom: `1px dashed ${PANELB}` }}>
               <Typography variant="body2" color="text.secondary">{l}</Typography>
@@ -475,7 +475,7 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
           ))}
           <Box sx={{ display: "flex", justifyContent: "space-between", py: 0.8, mt: 0.5, bgcolor: "#e3f2fd", borderRadius: 1, px: 1 }}>
             <Typography variant="body2" fontWeight={700}>Balance</Typography>
-            <Typography variant="body2" fontWeight={700} color="#0d47a1">{money(calc.bal / 100)}</Typography>
+            <Typography variant="body2" fontWeight={700} color="#0d47a1">{money(calc.bal)}</Typography>
           </Box>
         </Box>
       </Box>
