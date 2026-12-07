@@ -813,25 +813,25 @@ setSearchOpen(false);
                   <MenuItem value="Active">Active</MenuItem>
                   <MenuItem value="Inactive">Inactive</MenuItem>
                 </TextField>
-                <TextField size="small" label="Customer Name *" required value={custForm.name}
+                <TextField size="small" label="Customer Name" required value={custForm.name}
                   onChange={(e) => setCustForm((p) => ({ ...p, name: e.target.value }))}
                   error={!!custErrors.name} helperText={custErrors.name}
                   sx={{ flex: "2 1 200px" }} />
-                <TextField select size="small" label="Service Type *" required value={custForm.service_type}
+                <TextField select size="small" label="Service Type" required value={custForm.service_type}
                   onChange={(e) => setCustForm((p) => ({ ...p, service_type: e.target.value }))}
                   error={!!custErrors.service_type} helperText={custErrors.service_type}
                   sx={{ flex: "2 1 200px" }} SelectProps={{ displayEmpty: true }}>
                   <MenuItem value="" disabled><em>Select service</em></MenuItem>
                   {services.map((s) => <MenuItem key={s.id} value={s.service_name}>{s.service_name}</MenuItem>)}
                 </TextField>
-                <TextField size="small" label="Phone *" required value={custForm.phone}
+                <TextField size="small" label="Phone" required value={custForm.phone}
                   onChange={(e) => setCustForm((p) => ({ ...p, phone: e.target.value }))}
                   error={!!custErrors.phone} helperText={custErrors.phone}
                   sx={{ flex: "1 1 140px" }} />
                 <TextField size="small" label="Email" value={custForm.email}
                   onChange={(e) => setCustForm((p) => ({ ...p, email: e.target.value }))}
                   sx={{ flex: "2 1 200px" }} />
-                <TextField size="small" label={custForm.type === "Business" ? "GST Number *" : "GST Number"}
+                <TextField size="small" label="GST Number"
                   required={custForm.type === "Business"} value={custForm.gstin}
                   onChange={(e) => setCustForm((p) => ({ ...p, gstin: e.target.value }))}
                   error={!!custErrors.gstin} helperText={custErrors.gstin}
