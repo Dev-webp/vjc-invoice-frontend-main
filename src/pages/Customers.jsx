@@ -311,6 +311,12 @@ const [services, setServices] = useState([]);
   const [customerOptions, setCustomerOptions] = useState([]);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  // Lead → sale: quick customer capture (saved as a real customer linked to the lead)
+  const [custForm, setCustForm] = useState({ name: "", phone: "", email: "", address: "", city: "", state: "", pincode: "", gstin: "" });
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  // Service master pricing preview (server-computed; never trust client math)
+  const [selectedService, setSelectedService] = useState(null);
+  const [pricePreview, setPricePreview] = useState(null);
 
   useEffect(() => {
   if (!open) return;
@@ -347,6 +353,19 @@ const [services, setServices] = useState([]);
     setPaxList([{ name: lead.lead_name || "" }]);
     setExtraServices([]);
     setPassThroughExpenses([]);
+    // Prefill the customer capture form from whatever the lead already has.
+    setCustForm({
+      name: lead.lead_name || "",
+      phone: lead.contact_number || "",
+      email: lead.email || "",
+      address: "",
+      city: "",
+      state: "",
+      pincode: "",
+      gstin: "",
+    });
+    setSelectedService(null);
+    setPricePreview(null);
   } else {
     setForm({ ...EMPTY_INVOICE_FORM });
     setCustomerSearch("");
@@ -400,6 +419,67 @@ useEffect(() => {
     });
 }, [open]);
 
+  // Save the lead's customer details as a real customer record (linked via lead_id).
+  const saveLeadCustomer = async () => {
+    if (!custForm.name?.trim() || !custForm.phone?.trim()) {
+      alert("Customer name and mobile are required.");
+      return null;
+    }
+    setSavingCustomer(true);
+    try {
+      const token = localStorage.getItem("vjc_invoice_auth");
+      const res = await fetch(`${API}/customers`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          name: custForm.name.trim(),
+          phone: custForm.phone.trim(),
+          email: custForm.email?.trim() || null,
+          address: custForm.address?.trim() || null,
+          city: custForm.city?.trim() || null,
+          state: custForm.state?.trim() || null,
+          pincode: custForm.pincode?.trim() || null,
+          gstin: custForm.gstin?.trim() || null,
+          service_type: lead?.service_type || form.serviceType || null,
+          lead_id: lead?.id || null,
+        }),
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.message || "Could not save customer");
+      const customer = data.customer;
+      setSelectedCustomer(customer);
+      setCustomerSearch(`[${customer.customer_id}] ${customer.name}`);
+      return customer;
+    } catch (err) {
+      alert("❌ " + err.message);
+      return null;
+    } finally {
+      setSavingCustomer(false);
+    }
+  };
+
+  // When a service is picked, fetch the server-computed price and prefill the fee.
+  const handleServiceChange = async (serviceName) => {
+    set("serviceType")({ target: { value: serviceName } });
+    const svc = services.find((s) => s.service_name === serviceName) || null;
+    setSelectedService(svc);
+    setPricePreview(null);
+    if (!svc) return;
+    try {
+      const token = localStorage.getItem("vjc_invoice_auth");
+      const res = await fetch(`${API}/items/${svc.id}/price`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (data.success) {
+        setPricePreview(data);
+        // Prefill the fee from the service master — staff can still adjust for
+        // non-service line items, but the default is the real price.
+        setForm((prev) => ({ ...prev, totalAmount: String(data.fee_paise / 100) }));
+      }
+    } catch { /* preview is best-effort */ }
+  };
+
   const activeCustomer = selectedCustomer || customer;
 
 const taxType =
@@ -438,7 +518,10 @@ const set = (field) => (e) =>
   }));
   const handleSubmit = async () => {
         const errs = {};
-    if (!activeCustomer) errs.clientName = "Client is required";
+    // Lead flow allows creating the customer inline, so it needs name+phone in custForm instead.
+    if (!activeCustomer && !(lead && custForm.name?.trim() && custForm.phone?.trim())) {
+      errs.clientName = "Client is required";
+    }
     if (!form.totalAmount) errs.totalAmount = "Total Amount is required";
     if (!discountOnly) {
       if (!form.paymentMode) errs.paymentMode = "Payment Mode is required";
@@ -455,6 +538,14 @@ if (needsRef && !form.referenceNo?.trim()) errs.referenceNo = `${refLabel} is re
 
     setLoading(true);
     try {
+      // Lead flow: the customer must be saved first (server enforces this too).
+      let resolvedCustomer = activeCustomer;
+      if (lead && !resolvedCustomer) {
+        resolvedCustomer = await saveLeadCustomer();
+        if (!resolvedCustomer) { setLoading(false); return; }
+      }
+      if (!resolvedCustomer) { setLoading(false); return; }
+
       let screenshotBase64 = null;
       if (form.attachment) {
         try {
@@ -469,9 +560,10 @@ const res = await fetch(`${API}/invoices`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          customer_id: activeCustomer.id,
-          customer_name: activeCustomer.name,
-          customer_email: activeCustomer.email,
+          customer_id: resolvedCustomer.id,
+          customer_name: resolvedCustomer.name,
+          customer_email: resolvedCustomer.email,
+          item_id: selectedService?.id || null,
           original_invoice_id: form.original_invoice_id,
           invoice_type: form.invoiceType,
           currency: form.currency,
@@ -512,7 +604,7 @@ items: [
       if (result.success) {
         alert("✅ Invoice created! Email sent to Chairman successfully!");
         setForm({ ...EMPTY_INVOICE_FORM });
-        onSuccess && onSuccess(activeCustomer.id);
+        onSuccess && onSuccess(resolvedCustomer.id);
         onClose();
       } else {
         alert("❌ Error: " + result.message);
@@ -689,6 +781,48 @@ setSearchOpen(false);
               </Paper>
             )}
           </Box>
+
+          {/* Customer details — required before discount/invoice when opened from a lead */}
+          {lead && !selectedCustomer && (
+            <Box sx={{ flex: 3, border: "1px solid #bbdefb", borderRadius: 2, p: 1.5, bgcolor: "#f8fbff" }}>
+              <Typography sx={{ fontSize: 12, fontWeight: 700, color: "#1565c0", mb: 1 }}>
+                Customer Details (saved with this lead)
+              </Typography>
+              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+                {[
+                  ["name", "Name *", true], ["phone", "Mobile *", true], ["email", "Email", false],
+                  ["address", "Address", false], ["city", "City", false], ["state", "State", false],
+                  ["pincode", "Pincode", false], ["gstin", "GSTIN", false],
+                ].map(([key, label, required]) => (
+                  <TextField
+                    key={key} size="small" label={label} required={required}
+                    value={custForm[key]}
+                    onChange={(e) => setCustForm((p) => ({ ...p, [key]: e.target.value }))}
+                    sx={{ flex: key === "address" ? "2 1 200px" : "1 1 140px" }}
+                  />
+                ))}
+                <Button
+                  size="small" variant="contained" onClick={saveLeadCustomer}
+                  disabled={savingCustomer}
+                  sx={{ alignSelf: "center", textTransform: "none" }}
+                >
+                  {savingCustomer ? "Saving…" : "Save Customer"}
+                </Button>
+              </Box>
+            </Box>
+          )}
+
+          {/* Service price preview — server-computed from the service master */}
+          {pricePreview && (
+            <Box sx={{ flex: 3, border: "1px solid #c8e6c9", borderRadius: 2, p: 1.5, bgcolor: "#f6fff6" }}>
+              <Typography sx={{ fontSize: 12, fontWeight: 700, color: "#2e7d32", mb: 0.5 }}>
+                {pricePreview.item.service_name} — {pricePreview.item.price_mode === "inclusive" ? "GST Inclusive" : "GST Exclusive"} @ {pricePreview.item.gst_rate_bp / 100}% GST
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Fee ₹{pricePreview.fee_paise / 100} → Base ₹{pricePreview.base_paise / 100} + GST ₹{pricePreview.gst_paise / 100} = <strong>Payable ₹{pricePreview.payable_paise / 100}</strong>
+              </Typography>
+            </Box>
+          )}
 
           {/* Gap */}
           <Box sx={{ flex: 1 }} />
@@ -1058,7 +1192,7 @@ onBlur={(e) => setForm(prev => ({ ...prev, discount: e.target.value.replace(/[^0
             <FieldRow label="Service Type" required>
               <TextField
                 select fullWidth size="small" value={form.serviceType}
-                onChange={set("serviceType")}
+                onChange={(e) => handleServiceChange(e.target.value)}
                 error={!!invoiceErrors.serviceType}
                 helperText={invoiceErrors.serviceType}
                 SelectProps={{ displayEmpty: true }}
