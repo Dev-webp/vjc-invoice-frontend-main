@@ -676,7 +676,9 @@ items: [
         </IconButton>
       </Box>
 
-            <DialogContent sx={{ px: 4, pt: 3, pb: 1 }}>
+            <DialogContent sx={{ px: 3, pt: 2, pb: 1 }}>
+        <Box sx={{ display: "flex", gap: 2.5, alignItems: "flex-start" }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
 
         <Box sx={{
           display: "flex", alignItems: "center", justifyContent: "space-between",
@@ -696,6 +698,11 @@ items: [
             {discountOnly ? "ON" : "OFF"}
           </Button>
         </Box>
+
+        {/* ── Section 1: Client & customer details ── */}
+        <Typography sx={{ fontSize: 14, fontWeight: 700, color: "#1565c0", mb: 1 }}>
+          1 · Client &amp; Customer Details
+        </Typography>
 
         {/* Top row */}
         <Box sx={{ display: "flex", alignItems: "flex-end", gap: 2, mb: 1 }}>
@@ -872,6 +879,11 @@ setSearchOpen(false);
           {/* Gap */}
           <Box sx={{ flex: 1 }} />
 
+          {/* ── Section 2: Invoice details ── */}
+          <Typography sx={{ fontSize: 14, fontWeight: 700, color: "#1565c0", mt: 2, mb: 1 }}>
+            2 · Invoice Details
+          </Typography>
+
           {/* Invoice Type */}
           <Box sx={{ flex: 1 }}>
             <Typography sx={{ fontSize: 12, fontWeight: 600, color: "#555", mb: 0.5 }}>
@@ -1025,6 +1037,11 @@ setSearchOpen(false);
 
           {/* LEFT */}
           <Box sx={{ flex: 1 }}>
+            {/* ── Section 3: Payment & totals ── */}
+            <Typography sx={{ fontSize: 14, fontWeight: 700, color: "#1565c0", mt: 2, mb: 1 }}>
+              3 · Payment &amp; Totals
+            </Typography>
+
             <FieldRow label="Payment Mode" required>
 <TextField
                 select fullWidth size="small" value={form.paymentMode}
@@ -1280,6 +1297,40 @@ onBlur={(e) => setForm(prev => ({ ...prev, discount: e.target.value.replace(/[^0
             </FieldRow>
           </Box>
         </Box>
+        </Box>{/* end left column */}
+
+        {/* Right: live invoice summary (sticky, like the sales-desk prototype) */}
+        <Box sx={{
+          width: 300, flexShrink: 0, position: "sticky", top: 8,
+          border: "1px solid #90caf9", borderRadius: 2, p: 2, bgcolor: "#f5f9ff",
+        }}>
+          <Typography sx={{ fontSize: 14, fontWeight: 700, color: "#1565c0", mb: 1 }}>
+            Invoice Summary
+          </Typography>
+          {[
+            ["Lead", lead?.lead_name || "—"],
+            ["Customer", activeCustomer?.name || custForm.name || "Not set"],
+            ["Service", selectedService?.service_name || form.serviceType || "Not set"],
+            ["Total amount", `₹${Number(totalAmountNum || 0).toLocaleString("en-IN")}`],
+            discountNum > 0 ? ["Discount", `− ₹${Number(discountNum).toLocaleString("en-IN")}`] : null,
+            ["Invoice amount", `₹${Number(invoiceAmount || 0).toLocaleString("en-IN")}`],
+            [taxType === "IGST" ? `IGST (${taxPercent}%)` : `CGST + SGST (${taxPercent}%)`, `₹${Number(taxAmount || 0).toLocaleString("en-IN")}`],
+            ["Grand total", `₹${Number(grandTotalWithPassThrough || 0).toLocaleString("en-IN")}`, true],
+            ["Paid", `₹${Number(paidAmountNum || 0).toLocaleString("en-IN")}`],
+          ].filter(Boolean).map(([label, value, strong]) => (
+            <Box key={label} sx={{ display: "flex", justifyContent: "space-between", py: 0.4, borderBottom: "1px dashed #90caf9" }}>
+              <Typography variant="body2" color="text.secondary">{label}</Typography>
+              <Typography variant="body2" fontWeight={strong ? 700 : 600}>{value}</Typography>
+            </Box>
+          ))}
+          <Box sx={{ display: "flex", justifyContent: "space-between", py: 0.8, mt: 0.5, bgcolor: "#e3f2fd", borderRadius: 1, px: 1 }}>
+            <Typography variant="body2" fontWeight={700}>Balance</Typography>
+            <Typography variant="body2" fontWeight={700} color="#0d47a1">
+              ₹{Number(balanceAmount || 0).toLocaleString("en-IN")}
+            </Typography>
+          </Box>
+        </Box>
+        </Box>{/* end flex row */}
       </DialogContent>
 
       <Divider sx={{ mt: 2 }} />
