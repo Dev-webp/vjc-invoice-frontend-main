@@ -312,8 +312,9 @@ const [services, setServices] = useState([]);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
   // Lead → sale: quick customer capture (saved as a real customer linked to the lead)
-  const [custForm, setCustForm] = useState({ name: "", phone: "", email: "", address: "", city: "", state: "", pincode: "", gstin: "" });
+  const [custForm, setCustForm] = useState({ type: "Business", status: "Active", name: "", service_id: "", service_type: "", phone: "", email: "", gstin: "", address: "", city: "", state: "", notes: "" });
   const [savingCustomer, setSavingCustomer] = useState(false);
+  const [custErrors, setCustErrors] = useState({});
   // Service master pricing preview (server-computed; never trust client math)
   const [selectedService, setSelectedService] = useState(null);
   const [pricePreview, setPricePreview] = useState(null);
@@ -355,14 +356,18 @@ const [services, setServices] = useState([]);
     setPassThroughExpenses([]);
     // Prefill the customer capture form from whatever the lead already has.
     setCustForm({
+      type: "Business",
+      status: "Active",
       name: lead.lead_name || "",
+      service_id: "",
+      service_type: lead.service_type || "",
       phone: lead.contact_number || "",
       email: lead.email || "",
+      gstin: "",
       address: "",
       city: "",
       state: "",
-      pincode: "",
-      gstin: "",
+      notes: "",
     });
     setSelectedService(null);
     setPricePreview(null);
@@ -421,10 +426,13 @@ useEffect(() => {
 
   // Save the lead's customer details as a real customer record (linked via lead_id).
   const saveLeadCustomer = async () => {
-    if (!custForm.name?.trim() || !custForm.phone?.trim()) {
-      alert("Customer name and mobile are required.");
-      return null;
-    }
+    const errs = {};
+    if (!custForm.name?.trim()) errs.name = "Customer Name is required";
+    if (!custForm.service_type) errs.service_type = "Service Type is required";
+    if (!custForm.phone?.trim()) errs.phone = "Phone is required";
+    if (custForm.type === "Business" && !custForm.gstin?.trim()) errs.gstin = "GST Number is required for Business";
+    if (Object.keys(errs).length) { setCustErrors(errs); return null; }
+    setCustErrors({});
     setSavingCustomer(true);
     try {
       const token = localStorage.getItem("vjc_invoice_auth");
@@ -435,12 +443,14 @@ useEffect(() => {
           name: custForm.name.trim(),
           phone: custForm.phone.trim(),
           email: custForm.email?.trim() || null,
+          type: custForm.type,
+          status: custForm.status,
+          service_type: custForm.service_type || lead?.service_type || form.serviceType || null,
+          gstin: custForm.gstin?.trim() || null,
           address: custForm.address?.trim() || null,
           city: custForm.city?.trim() || null,
           state: custForm.state?.trim() || null,
-          pincode: custForm.pincode?.trim() || null,
-          gstin: custForm.gstin?.trim() || null,
-          service_type: lead?.service_type || form.serviceType || null,
+          notes: custForm.notes?.trim() || null,
           lead_id: lead?.id || null,
         }),
       });
@@ -784,30 +794,63 @@ setSearchOpen(false);
             )}
           </Box>
 
-          {/* Customer details — required before discount/invoice when opened from a lead */}
+          {/* Customer details — same fields as Add Customer, prefilled from the lead */}
           {lead && !selectedCustomer && (
-            <Box sx={{ flex: 3, border: "1px solid #bbdefb", borderRadius: 2, p: 1.5, bgcolor: "#f8fbff" }}>
-              <Typography sx={{ fontSize: 12, fontWeight: 700, color: "#1565c0", mb: 1 }}>
-                Customer Details (saved with this lead)
+            <Box sx={{ flex: 3, border: "1px solid #90caf9", borderRadius: 2, p: 2, bgcolor: "#f5f9ff" }}>
+              <Typography sx={{ fontSize: 13, fontWeight: 700, color: "#1565c0", mb: 1.5 }}>
+                Customer Details — required before invoice / discount
               </Typography>
-              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-                {[
-                  ["name", "Name *", true], ["phone", "Mobile *", true], ["email", "Email", false],
-                  ["address", "Address", false], ["city", "City", false], ["state", "State", false],
-                  ["pincode", "Pincode", false], ["gstin", "GSTIN", false],
-                ].map(([key, label, required]) => (
-                  <TextField
-                    key={key} size="small" label={label} required={required}
-                    value={custForm[key]}
-                    onChange={(e) => setCustForm((p) => ({ ...p, [key]: e.target.value }))}
-                    sx={{ flex: key === "address" ? "2 1 200px" : "1 1 140px" }}
-                  />
-                ))}
-                <Button
-                  size="small" variant="contained" onClick={saveLeadCustomer}
+              <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
+                <TextField select size="small" label="Customer Type" value={custForm.type}
+                  onChange={(e) => setCustForm((p) => ({ ...p, type: e.target.value }))}
+                  sx={{ flex: "1 1 140px" }}>
+                  <MenuItem value="Business">Business</MenuItem>
+                  <MenuItem value="Individual">Individual</MenuItem>
+                </TextField>
+                <TextField select size="small" label="Status" value={custForm.status}
+                  onChange={(e) => setCustForm((p) => ({ ...p, status: e.target.value }))}
+                  sx={{ flex: "1 1 120px" }}>
+                  <MenuItem value="Active">Active</MenuItem>
+                  <MenuItem value="Inactive">Inactive</MenuItem>
+                </TextField>
+                <TextField size="small" label="Customer Name *" required value={custForm.name}
+                  onChange={(e) => setCustForm((p) => ({ ...p, name: e.target.value }))}
+                  error={!!custErrors.name} helperText={custErrors.name}
+                  sx={{ flex: "2 1 200px" }} />
+                <TextField select size="small" label="Service Type *" required value={custForm.service_type}
+                  onChange={(e) => setCustForm((p) => ({ ...p, service_type: e.target.value }))}
+                  error={!!custErrors.service_type} helperText={custErrors.service_type}
+                  sx={{ flex: "2 1 200px" }} SelectProps={{ displayEmpty: true }}>
+                  <MenuItem value="" disabled><em>Select service</em></MenuItem>
+                  {services.map((s) => <MenuItem key={s.id} value={s.service_name}>{s.service_name}</MenuItem>)}
+                </TextField>
+                <TextField size="small" label="Phone *" required value={custForm.phone}
+                  onChange={(e) => setCustForm((p) => ({ ...p, phone: e.target.value }))}
+                  error={!!custErrors.phone} helperText={custErrors.phone}
+                  sx={{ flex: "1 1 140px" }} />
+                <TextField size="small" label="Email" value={custForm.email}
+                  onChange={(e) => setCustForm((p) => ({ ...p, email: e.target.value }))}
+                  sx={{ flex: "2 1 200px" }} />
+                <TextField size="small" label={custForm.type === "Business" ? "GST Number *" : "GST Number"}
+                  required={custForm.type === "Business"} value={custForm.gstin}
+                  onChange={(e) => setCustForm((p) => ({ ...p, gstin: e.target.value }))}
+                  error={!!custErrors.gstin} helperText={custErrors.gstin}
+                  sx={{ flex: "1 1 160px" }} />
+                <TextField size="small" label="Address" value={custForm.address}
+                  onChange={(e) => setCustForm((p) => ({ ...p, address: e.target.value }))}
+                  sx={{ flex: "2 1 220px" }} />
+                <TextField size="small" label="City" value={custForm.city}
+                  onChange={(e) => setCustForm((p) => ({ ...p, city: e.target.value }))}
+                  sx={{ flex: "1 1 130px" }} />
+                <TextField select size="small" label="State" value={custForm.state}
+                  onChange={(e) => setCustForm((p) => ({ ...p, state: e.target.value }))}
+                  sx={{ flex: "1 1 140px" }} SelectProps={{ displayEmpty: true }}>
+                  <MenuItem value="" disabled><em>Select</em></MenuItem>
+                  {STATES.map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
+                </TextField>
+                <Button size="small" variant="contained" onClick={saveLeadCustomer}
                   disabled={savingCustomer}
-                  sx={{ alignSelf: "center", textTransform: "none" }}
-                >
+                  sx={{ alignSelf: "center", textTransform: "none", whiteSpace: "nowrap" }}>
                   {savingCustomer ? "Saving…" : "Save Customer"}
                 </Button>
               </Box>
