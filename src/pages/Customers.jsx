@@ -132,7 +132,7 @@ function CustomerFormDialog({ open, onClose, onSave, initial, title }) {
   useEffect(() => {
   if (!open) return;
 
-  fetch(`${API}/items`,  {
+  fetch(`${API}/items?limit=500`,  {
   headers: { Authorization: `Bearer ${localStorage.getItem("vjc_invoice_auth")}` }
 })
     .then((res) => res.json())
@@ -408,7 +408,7 @@ useEffect(() => {
 
   const token = localStorage.getItem("vjc_invoice_auth");
 
-  fetch(`${API}/items`, {
+  fetch(`${API}/items?limit=500`, {
     headers: {
       Authorization: `Bearer ${token}`,
     },
