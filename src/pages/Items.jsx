@@ -52,6 +52,7 @@ function Items() {
   const [stats, setStats] = useState({ total_items: 0, active_items: 0, total_revenue: 0 });
 const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
   const [errors, setErrors] = useState({});
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -86,7 +87,7 @@ const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.get
     setLoading(true);
     try {
 const res = await axios.get(API_BASE, {
-  params: { search: search || undefined, page, limit: 25 },
+  params: { search: search || undefined, status: statusFilter, page, limit: 25 },
   ...authHeader()
 });
       if (res.data.success) {
@@ -105,11 +106,11 @@ const res = await axios.get(API_BASE, {
   useEffect(() => {
     const timer = setTimeout(() => fetchItems(), 300);
     return () => clearTimeout(timer);
-  }, [search, page]);
+  }, [search, statusFilter, page]);
 
   useEffect(() => {
     setPage(1);
-  }, [search]);
+  }, [search, statusFilter]);
 
   // ✅ Validation
   const validate = (item) => {
@@ -317,13 +318,24 @@ const res = await axios.delete(`${API_BASE}/${id}`, authHeader());
 
       {/* ✅ Search + Add */}
       <Box sx={{ display: "flex", justifyContent: "space-between", my: 4 }}>
-        <TextField
-          label="Search Service"
-          size="small"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          sx={{ width: "300px" }}
-        />
+        <Box sx={{ display: "flex", gap: 2 }}>
+          <TextField
+            select size="small" label="Status" value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            sx={{ width: 160 }}
+          >
+            <MenuItem value="All">All</MenuItem>
+            <MenuItem value="Active">Active</MenuItem>
+            <MenuItem value="Inactive">Inactive (Archived)</MenuItem>
+          </TextField>
+          <TextField
+            label="Search Service"
+            size="small"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            sx={{ width: "300px" }}
+          />
+        </Box>
         {isAdmin && (
           <Button variant="contained" onClick={() => { setErrors({}); setOpen(true); }}>
             + Add Service
