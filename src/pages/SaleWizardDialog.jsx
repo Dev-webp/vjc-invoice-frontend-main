@@ -310,7 +310,7 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
                   <TextField select fullWidth size="small" value={cust.service} onChange={setC("service")} disabled={mode === "existing"}
                     SelectProps={{ displayEmpty: true }}>
                     <MenuItem value="" disabled><em>Select service</em></MenuItem>
-                    {services.map((s) => <MenuItem key={s.id} value={s.service_name}>{s.service_name}</MenuItem>)}
+                    {services.map((s) => <MenuItem key={s.id} value={s.service_name}>{s.service_name}{s.price ? ` — ${inr(s.price)}` : ""}</MenuItem>)}
                   </TextField>
                 </F>
                 <F label="Phone" required error={errors.cPhone}>
@@ -358,7 +358,7 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
                 <TextField select fullWidth size="small" value={inv.serviceId} onChange={setI("serviceId")}
                   SelectProps={{ displayEmpty: true }}>
                   <MenuItem value="" disabled><em>Select a service</em></MenuItem>
-                  {services.map((s) => <MenuItem key={s.id} value={s.id}>{s.service_name}</MenuItem>)}
+                  {services.map((s) => <MenuItem key={s.id} value={s.id}>{s.service_name}{s.price ? ` — ${inr(s.price)}` : ""}</MenuItem>)}
                 </TextField>
               </F>
               <F label="Total Amount" required error={errors.fee}
