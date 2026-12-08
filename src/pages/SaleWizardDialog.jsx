@@ -89,7 +89,9 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
     fetch(`${API}/customers?limit=500`, { headers: authHeader() })
       .then((r) => r.json()).then((d) => setCustomers(d.customers || [])).catch(() => {});
     fetch(`${API}/items?limit=500`, { headers: authHeader() })
-      .then((r) => r.json()).then((d) => setServices(d.items || [])).catch(() => {});
+      .then((r) => r.json())
+      .then((d) => setServices((d.items || []).filter((s) => s.active !== false && s.status !== "Inactive")))
+      .catch(() => {});
 
     // Prefill from the lead — match an existing customer by lead or phone
     const svcName = lead?.service_type || "";

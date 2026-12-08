@@ -47,6 +47,7 @@ const calcGST = (price, gstPercent) => {
 };
 
 function Items() {
+  const isAdmin = (() => { try { return JSON.parse(localStorage.getItem("vjc_invoice_user") || "{}").role === "chairman"; } catch { return false; } })();
   const [items, setItems] = useState([]);
   const [stats, setStats] = useState({ total_items: 0, active_items: 0, total_revenue: 0 });
 const [loading, setLoading] = useState(false);
@@ -173,7 +174,7 @@ const res = await axios.get(API_BASE, {
 
   // ✅ Delete → DELETE
   const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this service?")) return;
+    if (!window.confirm("Archive this service? It will be hidden from all service dropdowns but kept in records.")) return;
     try {
 const res = await axios.delete(`${API_BASE}/${id}`, authHeader());
       if (res.data.success) {
@@ -323,9 +324,11 @@ const res = await axios.delete(`${API_BASE}/${id}`, authHeader());
           onChange={(e) => setSearch(e.target.value)}
           sx={{ width: "300px" }}
         />
-        <Button variant="contained" onClick={() => { setErrors({}); setOpen(true); }}>
-          + Add Service
-        </Button>
+        {isAdmin && (
+          <Button variant="contained" onClick={() => { setErrors({}); setOpen(true); }}>
+            + Add Service
+          </Button>
+        )}
       </Box>
 
       {/* ✅ Table */}
@@ -380,29 +383,33 @@ const res = await axios.delete(`${API_BASE}/${id}`, authHeader());
                         label={item.status}
                         color={item.status === "Active" ? "success" : "default"}
                         size="small"
-                        onClick={() => handleStatusToggle(item)}
-                        sx={{ cursor: "pointer" }}
+                        onClick={isAdmin ? () => handleStatusToggle(item) : undefined}
+                        sx={{ cursor: isAdmin ? "pointer" : "default" }}
                       />
                     </TableCell>
                     <TableCell>
                       <Button size="small" onClick={() => { setSelectedItem(item); setViewOpen(true); }}>
                         View
                       </Button>
-                      <Button size="small" color="primary"
-                        onClick={() => {
-                          setEditItem({
-                            ...item,
-                            serviceName: item.service_name || item.serviceName,
-                          });
-                          setErrors({});
-                          setEditOpen(true);
-                        }}
-                      >
-                        Edit
-                      </Button>
-                      <Button size="small" color="error" onClick={() => handleDelete(item.id)}>
-                        Delete
-                      </Button>
+                      {isAdmin && (
+                        <>
+                          <Button size="small" color="primary"
+                            onClick={() => {
+                              setEditItem({
+                                ...item,
+                                serviceName: item.service_name || item.serviceName,
+                              });
+                              setErrors({});
+                              setEditOpen(true);
+                            }}
+                          >
+                            Edit
+                          </Button>
+                          <Button size="small" color="error" onClick={() => handleDelete(item.id)}>
+                            Archive
+                          </Button>
+                        </>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))

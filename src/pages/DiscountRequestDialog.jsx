@@ -65,7 +65,9 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
     fetch(`${API}/customers?limit=500`, { headers: authHeader() })
       .then((r) => r.json()).then((d) => setCustomers(d.customers || [])).catch(() => {});
     fetch(`${API}/items?limit=500`, { headers: authHeader() })
-      .then((r) => r.json()).then((d) => setServices(d.items || [])).catch(() => {});
+      .then((r) => r.json())
+      .then((d) => setServices((d.items || []).filter((s) => s.active !== false && s.status !== "Inactive")))
+      .catch(() => {});
     setCust({
       type: "Individual", status: "Active",
       name: lead?.lead_name || "", service: lead?.service_type || "",

@@ -138,7 +138,7 @@ function CustomerFormDialog({ open, onClose, onSave, initial, title }) {
     .then((res) => res.json())
     .then((data) => {
       if (data.success) {
-        setServices(data.items || []);
+        setServices((data.items || []).filter((s) => s.active !== false && s.status !== "Inactive"));
       }
     })
     .catch((err) => console.log("Services load error", err));
@@ -416,7 +416,7 @@ useEffect(() => {
     .then((res) => res.json())
     .then((data) => {
       if (data.success) {
-        setServices(data.items || []);
+        setServices((data.items || []).filter((s) => s.active !== false && s.status !== "Inactive"));
       }
     })
     .catch((err) => {
