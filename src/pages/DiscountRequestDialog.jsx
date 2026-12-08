@@ -101,6 +101,24 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
   const activeCustomer = mode === "existing" ? customers.find((c) => String(c.id) === String(cid)) : null;
   const selService = services.find((s) => String(s.id) === String(itemId));
 
+  // Local fallback totals when the price-preview endpoint is unavailable.
+  // Server preview (preview.*) always wins when present.
+  const local = (() => {
+    const fee = Number(selService?.price || 0);
+    const pct = Math.min(Math.max(parseFloat(discountPct) || 0, 0), 100);
+    const rate = (preview?.item?.gst_rate_bp ?? selService?.gst_rate_bp ?? 1800) / 100;
+    const mode = preview?.item?.price_mode || selService?.price_mode || "exclusive";
+    const disc = fee * pct / 100;
+    let base, gst, payable;
+    if (mode === "inclusive") {
+      const gross = fee - disc;
+      base = gross / (1 + rate / 100); gst = gross - base; payable = gross;
+    } else {
+      base = fee - disc; gst = base * rate / 100; payable = base + gst;
+    }
+    return { fee, pct, rate, mode, disc, base, gst, payable };
+  })();
+
   const validate = () => {
     const e = {};
     if (mode === "new") {
@@ -271,16 +289,25 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
               </F>
             </Box>
 
-            {preview && (
-              <Panel title={`${selService?.service_name || "Service"} — ${preview.item.price_mode === "inclusive" ? "GST Inclusive" : "GST Exclusive"} @ ${preview.item.gst_rate_bp / 100}% GST`}>
-                <Typography variant="body2" color="text.secondary">
-                  Fee {preview.fee} → Discount {preview.discount} → Base {preview.base} + GST {preview.gst} = <strong>Payable {preview.payable}</strong>
-                </Typography>
-                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-                  Directors are emailed for approval. First decision wins; validity starts at approval.
-                </Typography>
-              </Panel>
-            )}
+          </Section>
+
+          <Section n="3" title="Amount after discount">
+            <Box sx={grid}>
+              <F label="Standard Fee"><TextField fullWidth size="small" value={preview ? preview.fee : inr(local.fee)} disabled /></F>
+              <F label={`Discount Amount (${local.pct}%)`}><TextField fullWidth size="small" value={preview ? `− ${preview.discount}` : `− ${inr(local.disc)}`} disabled /></F>
+              <F label="Taxable Value"><TextField fullWidth size="small" value={preview ? preview.base : inr(local.base)} disabled /></F>
+              <F label="GST Rate"><TextField fullWidth size="small" value={preview ? `${preview.item.gst_rate_bp / 100}%` : `${local.rate}%`} disabled /></F>
+              <F label="GST Amount"><TextField fullWidth size="small" value={preview ? preview.gst : inr(local.gst)} disabled /></F>
+              <F label="Grand Total"><TextField fullWidth size="small" value={preview ? preview.payable : inr(local.payable)} disabled /></F>
+              <F label="Paid Amount"><TextField fullWidth size="small" value="₹0" disabled /></F>
+              <F label="Balance Amount"><TextField fullWidth size="small" value={preview ? preview.payable : inr(local.payable)} disabled /></F>
+            </Box>
+            <Panel>
+              <Typography variant="body2" color="text.secondary">
+                Pricing mode: {local.mode === "inclusive" ? "GST Inclusive (tax included in fee)" : "GST Exclusive (tax added on top)"}.
+                After director approval, the invoice is created with these locked amounts — the customer pays the Grand Total.
+              </Typography>
+            </Panel>
           </Section>
         </Box>
 
@@ -294,11 +321,11 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
             ["Lead", lead?.lead_name || "—"],
             ["Customer", activeCustomer?.name || cust.name || "Not set"],
             ["Service", selService?.service_name || "Not set"],
-            ["Standard price", preview ? preview.fee : "—"],
-            ["Discount (" + (discountPct || 0) + "%)", preview ? `− ${preview.discount}` : "—"],
-            ["Net base", preview ? preview.base : "—"],
-            [preview?.item?.price_mode === "inclusive" ? "GST (incl.)" : `GST (${(preview?.item?.gst_rate_bp || 0) / 100}%)`, preview ? preview.gst : "—"],
-            ["Customer pays", preview ? preview.payable : "—", true],
+            ["Standard price", preview ? preview.fee : inr(local.fee)],
+            ["Discount (" + (discountPct || 0) + "%)", preview ? `− ${preview.discount}` : `− ${inr(local.disc)}`],
+            ["Net base", preview ? preview.base : inr(local.base)],
+            [preview?.item?.price_mode === "inclusive" ? "GST (incl.)" : `GST (${local.rate}%)`, preview ? preview.gst : inr(local.gst)],
+            ["Customer pays", preview ? preview.payable : inr(local.payable), true],
             ["Validity after approval", `${validity} hours`],
           ].map(([l, v, strong]) => (
             <Box key={l} sx={{ display: "flex", justifyContent: "space-between", py: 0.4, borderBottom: `1px dashed ${PANELB}` }}>
