@@ -230,7 +230,7 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
           tax_amount: calc.tax / 100,
           paid_amount: calc.paid / 100,
           due_date: calc.bal > 0 ? inv.due : null,
-          service_type: cust.service || inv.serviceId,
+          service_type: cust.service || services.find((s) => String(s.id) === String(inv.serviceId))?.service_name || null,
           state_by: inv.stateBy,
           notes: inv.desc,
           screenshot_base64: proofB64,
