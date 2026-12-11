@@ -8,7 +8,7 @@ import {
 const API = import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api";
 const fmt = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 
-function ApprovalRequests() {
+function ApprovalRequests({ onOpenDiscountApprovals }) {
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -115,9 +115,14 @@ function ApprovalRequests() {
 
   return (
     <Box>
-      <Typography variant="h4" fontWeight="bold" sx={{ mb: 3 }}>
-        Approval Requests
-      </Typography>
+      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 3, gap: 2, flexWrap: "wrap" }}>
+        <Typography variant="h4" fontWeight="bold">
+          Approval Requests
+        </Typography>
+        <Button variant="outlined" onClick={onOpenDiscountApprovals}>
+          Discount Approvals
+        </Button>
+      </Box>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 

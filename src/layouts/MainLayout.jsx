@@ -19,6 +19,7 @@ import Reports from "../pages/Reports";
 import Employees from "../pages/Employees";   
 import AllEmployees from "../pages/AllEmployees.jsx";
 import AdminSettings from "../pages/AdminSettings.jsx";
+import DiscountApprovals from "../pages/DiscountApprovals.jsx";
 const MainLayout = () => {
   const [page, setPage] = useState("Dashboard");
 
@@ -58,7 +59,18 @@ const MainLayout = () => {
 
         {page === "Proforma Invoice" && <Quotes />}
 
-        {page === "Approval Requests" && <ApprovalRequests />}
+        {page === "Approval Requests" && (
+          <ApprovalRequests onOpenDiscountApprovals={() => setPage("Discount Approvals")} />
+        )}
+        {page === "Discount Approvals" && (
+          <DiscountApprovals onViewDiscountReports={() => setPage("Discount Reports")} />
+        )}
+        {page === "Discount Reports" && (
+          <Reports
+            initialReportId="discountAnalytics"
+            onExitReport={() => setPage("Discount Approvals")}
+          />
+        )}
 
           {page === "Approved Invoices" && <Invoices />}
 

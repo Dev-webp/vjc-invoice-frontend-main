@@ -413,7 +413,7 @@ const LIST_COLUMNS = [
   { key: "branch", label: "Branch" },
   { key: "status", label: "Status" },
   { key: "followup", label: "Next follow-up" },
-  { key: "feedback", label: "Feedback" },
+  { key: "feedback", label: "Latest feedback / follow-up" },
   { key: "sla", label: "SLA Timer" },
   { key: "created", label: "Created" },
   { key: "updated", label: "Updated" },
@@ -2944,15 +2944,18 @@ function DeadEnquiryTab({ filters, setFilters, search, setSearch, filtersOpen, s
     if (filters.dateMode === "range" && filters.startDate && filters.endDate) {
       params.set("dateFrom", filters.startDate);
       params.set("dateTo", filters.endDate);
+      params.set("dateField", filters.dateField || "created");
     } else if (filters.dateMode === "month" && filters.month) {
       params.set("month", filters.month);
+      params.set("dateField", filters.dateField || "created");
     }
     filters.employees.forEach((employeeId) => params.append("employees", employeeId));
     if (filters.serviceCategory) params.set("serviceCategory", filters.serviceCategory);
-    if (filters.followup && (filters.followup !== "date" || filters.followupDate)) {
+    const followupNeedsDate = ["date", "pending", "completed"].includes(filters.followup);
+    if (filters.followup && (!followupNeedsDate || filters.followupDate)) {
       params.set("followup", filters.followup);
     }
-    if (filters.followup === "date" && filters.followupDate) {
+    if (followupNeedsDate && filters.followupDate) {
       params.set("followupDate", filters.followupDate);
     }
     if (filters.branch) params.set("branch", filters.branch);
@@ -3010,7 +3013,7 @@ function DeadEnquiryTab({ filters, setFilters, search, setSearch, filtersOpen, s
           if (["created_at", "updated_at", "assigned_at"].includes(header)) return formatExportDateTime(value);
           return value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
         }));
-        ["followup_history", "scheduled_followup_history"].forEach((header) => {
+        ["latest_feedback", "followup_history", "scheduled_followup_history"].forEach((header) => {
           row.getCell(headers.indexOf(header) + 1).alignment = { vertical: "top", wrapText: true };
         });
       });
@@ -3019,7 +3022,7 @@ function DeadEnquiryTab({ filters, setFilters, search, setSearch, filtersOpen, s
       worksheet.columns = headers.map((header) => ({
         header,
         key: header,
-        width: ["followup_history", "scheduled_followup_history"].includes(header)
+        width: ["latest_feedback", "followup_history", "scheduled_followup_history"].includes(header)
           ? 50
           : Math.min(Math.max(header.length + 2, 14), 30),
       }));
@@ -3283,6 +3286,7 @@ function LeadFiltersForm({ filters, onChange, employeeOptions, isChairman, searc
   const setField = (field) => (event) => onChange((prev) => ({ ...prev, [field]: event.target.value }));
   const clearFilters = () => onChange({
     dateMode: "all",
+    dateField: "created",
     startDate: "",
     endDate: "",
     month: new Date().toISOString().slice(0, 7),
@@ -3331,9 +3335,13 @@ function LeadFiltersForm({ filters, onChange, employeeOptions, isChairman, searc
           onChange={(event) => onSearchChange(event.target.value)}
         />
       )}
+      <TextField select size="small" label="Date field" value={filters.dateField || "created"} onChange={setField("dateField")}>
+        <MenuItem value="created">Lead created date</MenuItem>
+        <MenuItem value="assigned">Lead assigned date</MenuItem>
+      </TextField>
       <FormControl size="small" fullWidth>
-        <InputLabel id="lead-date-mode-label">Created</InputLabel>
-        <Select labelId="lead-date-mode-label" label="Created" value={filters.dateMode} onChange={setField("dateMode")}>
+        <InputLabel id="lead-date-mode-label">Date filter</InputLabel>
+        <Select labelId="lead-date-mode-label" label="Date filter" value={filters.dateMode} onChange={setField("dateMode")}>
           <MenuItem value="all">All dates</MenuItem>
           <MenuItem value="range">Date range</MenuItem>
           <MenuItem value="month">Month</MenuItem>
@@ -3441,15 +3449,24 @@ function LeadFiltersForm({ filters, onChange, employeeOptions, isChairman, searc
         <MenuItem value="">All</MenuItem>
         <MenuItem value="with">Has follow-up</MenuItem>
         <MenuItem value="without">No follow-up</MenuItem>
-        <MenuItem value="date">Follow-up date</MenuItem>
+        <MenuItem value="pending">Pending on a date</MenuItem>
+        <MenuItem value="completed">Completed on a date</MenuItem>
+        <MenuItem value="date">Any follow-up on a date</MenuItem>
       </TextField>
-      {filters.followup === "date" && (
+      {["date", "pending", "completed"].includes(filters.followup) && (
         <Box>
-          <Typography variant="caption" display="block">Follow-up Date</Typography>
+          <Typography variant="caption" display="block">
+            {filters.followup === "pending"
+              ? "Date of pending follow-up"
+              : filters.followup === "completed"
+                ? "Date of completed follow-up"
+                : "Follow-up Date"}
+          </Typography>
           <TextField
             fullWidth
             size="small"
             type="date"
+            required
             inputProps={{ "aria-label": "Follow-up Date" }}
             value={filters.followupDate}
             onChange={setField("followupDate")}
@@ -3500,6 +3517,7 @@ function LeadManagement() {
   const [assignOpen, setAssignOpen] = useState(false);  const [selectedIds, setSelectedIds] = useState([]);
   const [leadFilters, setLeadFilters] = useState({
     dateMode: "all",
+    dateField: "created",
     startDate: "",
     endDate: "",
     month: new Date().toISOString().slice(0, 7),
@@ -3553,16 +3571,19 @@ function LeadManagement() {
     if (leadFilters.dateMode === "range" && leadFilters.startDate && leadFilters.endDate) {
       params.set("dateFrom", leadFilters.startDate);
       params.set("dateTo", leadFilters.endDate);
+      params.set("dateField", leadFilters.dateField || "created");
     } else if (leadFilters.dateMode === "month" && leadFilters.month) {
       params.set("month", leadFilters.month);
+      params.set("dateField", leadFilters.dateField || "created");
     }
     leadFilters.statuses.forEach((status) => params.append("statuses", status));
     leadFilters.employees.forEach((employeeId) => params.append("employees", employeeId));
     if (leadFilters.serviceCategory) params.set("serviceCategory", leadFilters.serviceCategory);
-    if (leadFilters.followup && (leadFilters.followup !== "date" || leadFilters.followupDate)) {
+    const followupNeedsDate = ["date", "pending", "completed"].includes(leadFilters.followup);
+    if (leadFilters.followup && (!followupNeedsDate || leadFilters.followupDate)) {
       params.set("followup", leadFilters.followup);
     }
-    if (leadFilters.followup === "date" && leadFilters.followupDate) {
+    if (followupNeedsDate && leadFilters.followupDate) {
       params.set("followupDate", leadFilters.followupDate);
     }
     if (leadFilters.branch) params.set("branch", leadFilters.branch);
@@ -3751,7 +3772,7 @@ function LeadManagement() {
           if (['created_at', 'updated_at', 'assigned_at'].includes(header)) return formatExportDateTime(value);
           return typeof value === 'object' ? JSON.stringify(value) : String(value);
         }));
-        ['followup_history', 'scheduled_followup_history'].forEach((header) => {
+        ['latest_feedback', 'followup_history', 'scheduled_followup_history'].forEach((header) => {
           row.getCell(headers.indexOf(header) + 1).alignment = { vertical: 'top', wrapText: true };
         });
       });
@@ -3763,7 +3784,7 @@ function LeadManagement() {
       worksheet.columns = headers.map((header) => ({
         header,
         key: header,
-        width: ['followup_history', 'scheduled_followup_history'].includes(header)
+        width: ['latest_feedback', 'followup_history', 'scheduled_followup_history'].includes(header)
           ? 50
           : Math.min(Math.max(header.length + 2, 14), 30),
       }));
@@ -3849,8 +3870,17 @@ function LeadManagement() {
         </Stack>
       );
       case "feedback": return (
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, maxWidth: 200, overflow: "hidden" }}>
-          <Typography sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, maxWidth: 320, overflow: "hidden" }}>
+          <Typography
+            title={lead.latest_feedback || ""}
+            sx={{
+              overflow: "hidden",
+              display: "-webkit-box",
+              WebkitBoxOrient: "vertical",
+              WebkitLineClamp: 2,
+              overflowWrap: "anywhere",
+            }}
+          >
             {lead.latest_feedback || "—"}
           </Typography>
           {lead.latest_feedback && (

@@ -206,6 +206,7 @@ console.log("Logged User =", user);
         { name: "Services", icon: <InventoryIcon /> },
         { name: "Proforma Invoice", icon: <RequestQuoteIcon /> },
        { name: "Approval Requests", icon: <FactCheckIcon /> },
+        { name: "Discount Approvals", icon: <RequestQuoteIcon /> },
         { name: "Approved Invoices", icon: <ReceiptLongIcon /> },
         { name: "Rejected Invoices", icon: <HighlightOffIcon /> },
         { name: "Payments Received", icon: <PaymentsIcon /> },

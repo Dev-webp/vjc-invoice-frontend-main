@@ -1,7 +1,7 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import {
   Dialog, Box, Typography, TextField, MenuItem, Button,
-  IconButton, InputAdornment, CircularProgress,
+  IconButton, CircularProgress, Alert,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import AddIcon from "@mui/icons-material/Add";
@@ -14,9 +14,39 @@ const PANELB = "#90caf9";
 const STATES = "Andhra Pradesh,Assam,Bihar,Chhattisgarh,Delhi,Goa,Gujarat,Haryana,Himachal Pradesh,Jharkhand,Karnataka,Kerala,Madhya Pradesh,Maharashtra,Odisha,Punjab,Rajasthan,Tamil Nadu,Telangana,Uttar Pradesh,Uttarakhand,West Bengal".split(",");
 const MODES = ["UPI", "Bank Transfer", "Card", "Cheque", "Cash"];
 const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "CAD", "AUD"];
+const APPLICANT_TYPES = ["Main Applicant", "Spouse", "Child", "Dependent", "Parent", "Other"];
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("vjc_invoice_auth")}` });
+const isUsableDiscount = (request) => (
+  request.status === "Approved"
+  && request.display_status !== "Expired"
+  && !request.used_at
+  && !request.used_invoice_id
+  && !request.invoice_id
+  && request.expires_at
+);
+const discountPax = (request, fallback = "") => {
+  const travelers = Array.isArray(request?.pax) ? request.pax : [];
+  const names = travelers
+    .map((traveler) => String(typeof traveler === "string" ? traveler : traveler?.name || ""))
+    .filter((name) => name.trim());
+  return names.length ? names : fallback ? [fallback] : [];
+};
+const discountLines = (lines) => (Array.isArray(lines) ? lines : []).map((line) => ({
+  d: line.description || "",
+  a: (Number(line.amount_paise || 0) / 100).toFixed(2),
+}));
+const approvedServiceLines = (request) => (
+  Array.isArray(request?.service_lines) && request.service_lines.length
+    ? request.service_lines
+    : [{
+      item_id: request.item_id,
+      applicant_type: "Main Applicant",
+      quantity: 1,
+      unit_price_paise: request.fee_paise,
+    }]
+);
 
 // One field styled like the prototype's floating-label grid cell
 const F = ({ label, required, error, hint, children, full }) => (
@@ -47,33 +77,44 @@ const Panel = ({ title, sub, children }) => (
   </Box>
 );
 
-const RowEditor = ({ rows, onChange, placeholders }) => (
+const RowEditor = ({ rows, onChange, placeholders, disabled = false }) => (
   <Box>
     {rows.map((r, i) => (
       <Box key={i} sx={{ display: "grid", gridTemplateColumns: "1fr 130px 34px", gap: 1, mb: 1 }}>
         <TextField size="small" placeholder={placeholders?.[0] || "Description"} value={r.d}
-          onChange={(e) => onChange(rows.map((x, j) => j === i ? { ...x, d: e.target.value } : x))} />
+          onChange={(e) => onChange(rows.map((x, j) => j === i ? { ...x, d: e.target.value } : x))} disabled={disabled} />
         <TextField size="small" placeholder="Amount" value={r.a}
-          onChange={(e) => onChange(rows.map((x, j) => j === i ? { ...x, a: e.target.value } : x))} />
-        <IconButton size="small" onClick={() => onChange(rows.filter((_, j) => j !== i))}>×</IconButton>
+          onChange={(e) => onChange(rows.map((x, j) => j === i ? { ...x, a: e.target.value } : x))} disabled={disabled} />
+        <IconButton size="small" onClick={() => onChange(rows.filter((_, j) => j !== i))} disabled={disabled}>×</IconButton>
       </Box>
     ))}
     {rows.length === 0 && <Typography variant="caption" color="text.secondary">No rows yet.</Typography>}
   </Box>
 );
 
-export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
+export default function SaleWizardDialog({ open, onClose, lead, approvedDiscountId = "", onSuccess }) {
   const [customers, setCustomers] = useState([]);
   const [services, setServices] = useState([]);
+  const [discountRequests, setDiscountRequests] = useState([]);
+  const [selectedDiscountId, setSelectedDiscountId] = useState("");
+  const [discountLoadError, setDiscountLoadError] = useState("");
   const [mode, setMode] = useState("new");           // "new" | "existing"
   const [cid, setCid] = useState("");
-  const [cust, setCust] = useState({ type: "Individual", status: "Active", name: "", service: "", phone: "", email: "", gstin: "", city: "", address: "", state: "" });
+  const [cust, setCust] = useState(() => ({
+    type: "Individual", status: "Active",
+    name: lead?.lead_name || "", service: lead?.service_type || "",
+    phone: lead?.contact_number || "", email: lead?.email || "",
+    gstin: "", city: "", address: "", state: "",
+  }));
   const [inv, setInv] = useState({
     invType: "Excluding Tax", currency: "INR", date: todayStr(), stateBy: "",
     serviceId: "", fee: "", disc: "0", desc: "", payMode: "", taxType: "AUTO",
     paid: "", due: "", ref: "", proof: null,
   });
-  const [pax, setPax] = useState([""]);
+  const [primaryApplicantType, setPrimaryApplicantType] = useState("Main Applicant");
+  const [primaryQuantity, setPrimaryQuantity] = useState(1);
+  const [otherServiceLines, setOtherServiceLines] = useState([]);
+  const [pax, setPax] = useState(() => [lead?.lead_name || ""]);
   const [extra, setExtra] = useState([]);
   const [pass, setPass] = useState([]);
   const [errors, setErrors] = useState({});
@@ -82,69 +123,163 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
 
   const setC = (k) => (e) => setCust((p) => ({ ...p, [k]: e.target.value }));
   const setI = (k) => (e) => setInv((p) => ({ ...p, [k]: e.target.value }));
+  const changeService = (e) => {
+    const serviceId = e.target.value;
+    const service = services.find((s) => String(s.id) === String(serviceId));
+    setInv((p) => ({ ...p, serviceId, fee: service?.price ? String(service.price) : "" }));
+    setPrimaryQuantity(1);
+    setPreview(null);
+  };
+
+  const applyApprovedServiceLines = (request) => {
+    const lines = approvedServiceLines(request);
+    const primary = lines[0];
+    setPrimaryApplicantType(primary.applicant_type || "Main Applicant");
+    setPrimaryQuantity(Number(primary.quantity || primary.qty || 1));
+    setOtherServiceLines(lines.slice(1).map((line) => ({
+      serviceId: String(line.item_id),
+      applicantType: line.applicant_type || "Dependent",
+      quantity: Number(line.quantity || line.qty || 1),
+    })));
+  };
 
   // Load customers + services once opened
   useEffect(() => {
     if (!open) return;
-    fetch(`${API}/customers?limit=500`, { headers: authHeader() })
-      .then((r) => r.json()).then((d) => setCustomers(d.customers || [])).catch(() => {});
+    let live = true;
+    const customers = fetch(`${API}/customers?limit=500`, { headers: authHeader() })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d.success) throw new Error(d.message || "Could not load customers");
+        return d.customers || [];
+      });
     fetch(`${API}/items?limit=500`, { headers: authHeader() })
       .then((r) => r.json())
-      .then((d) => setServices((d.items || []).filter((s) => s.active !== false && s.status !== "Inactive")))
+      .then((d) => { if (live) setServices((d.items || []).filter((s) => s.active !== false && s.status !== "Inactive")); })
       .catch(() => {});
+    const discounts = fetch(`${API}/discount-requests`, { headers: authHeader() })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d.success) throw new Error(d.message || "Could not load approved discounts");
+        return d.requests || [];
+      });
+    Promise.all([customers, discounts])
+      .then(([customerRows, requests]) => {
+        if (!live) return;
+        const existing = customerRows.find((c) => Number(c.lead_id) === Number(lead?.id))
+          || customerRows.find((c) => String(c.phone || "").slice(-10) === String(lead?.contact_number || "").slice(-10));
+        setCustomers(customerRows);
+        if (existing) { setMode("existing"); setCid(String(existing.id)); }
+        setDiscountRequests(requests);
+        const preselected = approvedDiscountId
+          ? requests.find((request) => String(request.id) === String(approvedDiscountId)
+            && Number(request.lead_id) === Number(lead?.id) && isUsableDiscount(request))
+          : null;
+        setSelectedDiscountId(preselected ? String(preselected.id) : "");
+        setDiscountLoadError(approvedDiscountId && !preselected
+          ? "This approved discount is expired, used, or no longer available."
+          : "");
+        if (preselected) {
+          const customer = customerRows.find((c) => Number(c.id) === Number(preselected.customer_id));
+          const serviceLines = approvedServiceLines(preselected);
+          setInv((p) => ({
+            ...p,
+            invType: preselected.price_mode === "inclusive" ? "Including Tax" : "Excluding Tax",
+            serviceId: String(preselected.item_id),
+            fee: (Number(serviceLines[0].unit_price_paise ?? preselected.fee_paise) / 100).toFixed(2),
+            disc: "0",
+            stateBy: customer?.state || p.stateBy,
+          }));
+          applyApprovedServiceLines(preselected);
+          setPax(discountPax(preselected, lead?.lead_name || ""));
+          setExtra(discountLines(preselected.additional_services));
+          setPass(discountLines(preselected.pass_through_expenses));
+          setPreview(null);
+          if (customer) { setMode("existing"); setCid(String(customer.id)); }
+        }
+      })
+      .catch((err) => { if (live) setDiscountLoadError(err.message || "Could not load approved discounts"); });
 
-    // Prefill from the lead — match an existing customer by lead or phone
-    const svcName = lead?.service_type || "";
-    setCust({
-      type: "Individual", status: "Active",
-      name: lead?.lead_name || "",
-      service: svcName,
-      phone: lead?.contact_number || "",
-      email: lead?.email || "",
-      gstin: "", city: "", address: "", state: "",
-    });
-    setPax([lead?.lead_name || ""]);
-    setInv((p) => ({ ...p, stateBy: "", desc: "" }));
-    setErrors({}); setMode("new"); setCid(""); setPreview(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+    return () => { live = false; };
+  }, [open, lead, approvedDiscountId]);
 
-  // After customers load, auto-pick one already linked to this lead or same phone
-  useEffect(() => {
-    if (!open || !customers.length) return;
-    const ex = customers.find((c) => Number(c.lead_id) === Number(lead?.id))
-      || customers.find((c) => String(c.phone || "").slice(-10) === String(lead?.contact_number || "").slice(-10));
-    if (ex) { setMode("existing"); setCid(ex.id); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customers, open]);
+  const availableDiscounts = discountRequests.filter((request) =>
+    Number(request.lead_id) === Number(lead?.id)
+    && isUsableDiscount(request)
+  );
+  const selectedDiscount = availableDiscounts.find(
+    (request) => String(request.id) === String(selectedDiscountId)
+  ) || null;
 
-  // When service picked → autofill fee + fetch server price preview
+  const applyApprovedDiscount = (discountId) => {
+    setSelectedDiscountId(discountId);
+    const request = availableDiscounts.find((r) => String(r.id) === String(discountId));
+    if (!request) return;
+    const customer = customers.find((c) => Number(c.id) === Number(request.customer_id));
+    const serviceLines = approvedServiceLines(request);
+    setInv((p) => ({
+      ...p,
+      invType: request.price_mode === "inclusive" ? "Including Tax" : "Excluding Tax",
+      serviceId: String(request.item_id),
+      fee: (Number(serviceLines[0].unit_price_paise ?? request.fee_paise) / 100).toFixed(2),
+      disc: "0",
+      stateBy: customer?.state || p.stateBy,
+    }));
+    applyApprovedServiceLines(request);
+    setPax(discountPax(request, lead?.lead_name || ""));
+    setExtra(discountLines(request.additional_services));
+    setPass(discountLines(request.pass_through_expenses));
+    setPreview(null);
+    if (customer) {
+      setMode("existing");
+      setCid(String(customer.id));
+    }
+  };
+
+  // Keep the service pricing preview server-computed.
   useEffect(() => {
     const svc = services.find((s) => String(s.id) === String(inv.serviceId));
-    if (!svc) { setInv((p) => ({ ...p, fee: "" })); setPreview(null); return; }
-    if (svc.price) setInv((p) => ({ ...p, fee: String(svc.price) }));
+    if (!svc) return;
     fetch(`${API}/items/${svc.id}/price`, { headers: authHeader() })
       .then((r) => r.json())
       .then((d) => { if (d.success) setPreview(d); })
       .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inv.serviceId, services]);
 
   const activeCustomer = mode === "existing" ? customers.find((c) => String(c.id) === String(cid)) : null;
   const custState = activeCustomer?.state || cust.state;
 
   // ── Calculation (display only — server recomputes on save) ──
-  const calc = useMemo(() => {
-    const fee = Math.round((parseFloat(inv.fee) || 0) * 100);
-    const exT = extra.reduce((s, r) => s + Math.round((parseFloat(r.a) || 0) * 100), 0);
+  const calc = (() => {
+    const fee = Math.round((parseFloat(inv.fee) || 0) * Number(primaryQuantity || 0) * 100);
+    const otherServicePaise = otherServiceLines.reduce((sum, line) => {
+      const service = services.find((row) => String(row.id) === String(line.serviceId));
+      return sum + Math.round(Number(service?.price || 0) * Number(line.quantity || 0) * 100);
+    }, 0);
+    const otherChargesPaise = extra.reduce((s, r) => s + Math.round((parseFloat(r.a) || 0) * 100), 0);
+    const exT = otherServicePaise + otherChargesPaise;
     const passT = pass.reduce((s, r) => s + Math.round((parseFloat(r.a) || 0) * 100), 0);
     const gross = fee + exT;
-    const disc = Math.round(gross * Math.min(Math.max(parseFloat(inv.disc) || 0, 0), 100) / 100);
-    const net = gross - disc;
-    const rate = inv.payMode === "Cash" ? 0 : 18;
+    const disc = selectedDiscount
+      ? Number(selectedDiscount.approved_paise ?? selectedDiscount.requested_paise)
+      : Math.round(gross * Math.min(Math.max(parseFloat(inv.disc) || 0, 0), 100) / 100);
+    const net = selectedDiscount ? fee - disc + exT : gross - disc;
+    const rate = selectedDiscount
+      ? Number(selectedDiscount.gst_rate_bp) / 100
+      : inv.payMode === "Cash" ? 0 : 18;
     let tax, base, tot;
     if (inv.invType === "Including Tax") {
-      tax = net - Math.round(net * 100 / (100 + rate)); base = net - tax; tot = net;
+      if (selectedDiscount) {
+        const primaryPayable = fee - disc;
+        const primaryBase = Math.round(primaryPayable * 100 / (100 + rate));
+        const additionalBase = Math.round(exT * 100 / (100 + rate));
+        base = primaryBase + additionalBase;
+        tax = (primaryPayable - primaryBase) + (exT - additionalBase);
+      } else {
+        tax = net - Math.round(net * 100 / (100 + rate));
+        base = net - tax;
+      }
+      tot = net;
     } else {
       tax = Math.round(net * rate / 100); base = net; tot = net + tax;
     }
@@ -154,8 +289,11 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
     const inter = tt === "IGST";
     const ig = inter ? tax : 0, cg = inter ? 0 : Math.floor(tax / 2), sg = inter ? 0 : tax - cg;
     const grand = tot + passT, paid = Math.round((parseFloat(inv.paid) || 0) * 100);
-    return { fee, exT, passT, gross, disc, net, rate, base, tax, ig, cg, sg, grand, paid, bal: Math.max(grand - paid, 0), inter, tt };
-  }, [inv, extra, pass, custState]);
+    return {
+      fee, serviceTotal: fee + otherServicePaise, exT, passT, gross, disc, net,
+      rate, base, tax, ig, cg, sg, grand, paid, bal: Math.max(grand - paid, 0), inter, tt,
+    };
+  })();
 
   const money = (p) => inr(p / 100);
 
@@ -168,9 +306,21 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
       if (cust.type === "Business" && !cust.gstin?.trim()) e.cGstin = "GST number is required for Business";
       if (!cust.state) e.cState = "State is required";
     } else if (!activeCustomer) e.cid = "Choose a client";
+    if (selectedDiscount && Number(activeCustomer?.id) !== Number(selectedDiscount.customer_id)) {
+      e.cid = "Select the customer linked to this approved discount";
+    }
     if (!inv.currency) e.currency = "Currency is required";
     if (!inv.date) e.date = "Invoice date is required";
     if (!inv.serviceId) e.serviceId = "Service type is required";
+    if (!Number.isInteger(Number(primaryQuantity)) || Number(primaryQuantity) < 1 || Number(primaryQuantity) > 100) {
+      e.serviceLines = "Applicant quantity must be between 1 and 100";
+    }
+    if (otherServiceLines.some((line) => {
+      const quantity = Number(line.quantity);
+      return !line.serviceId || !Number.isInteger(quantity) || quantity < 1 || quantity > 100;
+    })) {
+      e.serviceLines = "Choose a service and a quantity from 1 to 100 for every service line";
+    }
     if (!(calc.fee > 0)) e.fee = "Total amount is required";
     if (!inv.stateBy) e.stateBy = "State By is required";
     const d = parseFloat(inv.disc || 0);
@@ -219,23 +369,50 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
           invoice_type: inv.invType, currency: inv.currency, invoice_date: inv.date,
           payment_mode: inv.payMode, reference_no: inv.ref || null,
           items: [
-            { description: services.find((s) => String(s.id) === String(inv.serviceId))?.service_name || "Service", amount: calc.fee / 100, taxable: true },
+            {
+              item_id: inv.serviceId,
+              description: services.find((s) => String(s.id) === String(inv.serviceId))?.service_name || "Service",
+              applicant_type: primaryApplicantType,
+              quantity: Number(primaryQuantity),
+              unit_price: Number(inv.fee || 0),
+              amount: calc.fee / 100,
+              taxable: true,
+            },
+            ...otherServiceLines.map((line) => {
+              const service = services.find((s) => String(s.id) === String(line.serviceId));
+              const unitPrice = Number(service?.price || 0);
+              return {
+                item_id: line.serviceId,
+                description: service?.service_name || "Service",
+                applicant_type: line.applicantType,
+                quantity: Number(line.quantity),
+                unit_price: unitPrice,
+                amount: unitPrice * Number(line.quantity),
+                taxable: true,
+              };
+            }),
             ...extra.filter((r) => r.d || r.a).map((r) => ({ description: r.d || "Additional Service", amount: Number(r.a || 0), taxable: true })),
             ...pass.filter((r) => r.d || r.a).map((r) => ({ description: r.d || "Expense", amount: Number(r.a || 0), taxable: false })),
           ],
-          pax: pax.filter((x) => x && x.trim()),
+          pax: pax.filter((name) => name && name.trim()).map((name) => ({ name: name.trim() })),
           grand_total: calc.grand / 100, balance_amount: calc.bal / 100,
-          total_amount: calc.gross / 100, discount: calc.disc / 100,
+          total_amount: (selectedDiscount ? calc.fee : calc.gross) / 100, discount: calc.disc / 100,
           subtotal: calc.net / 100, tax_percent: calc.rate, tax_type: calc.tt,
           tax_amount: calc.tax / 100,
           paid_amount: calc.paid / 100,
           due_date: calc.bal > 0 ? inv.due : null,
-          service_type: cust.service || services.find((s) => String(s.id) === String(inv.serviceId))?.service_name || null,
+          service_type: [
+            services.find((s) => String(s.id) === String(inv.serviceId))?.service_name,
+            ...otherServiceLines.map((line) => services.find((s) => String(s.id) === String(line.serviceId))?.service_name),
+          ].filter(Boolean).join(", ") || cust.service || null,
           state_by: inv.stateBy,
-          notes: inv.desc,
+          notes: selectedDiscount
+            ? [inv.desc, `Approved discount code ${selectedDiscount.discount_code}`].filter(Boolean).join("\n")
+            : inv.desc,
           screenshot_base64: proofB64,
           is_discount_only: false,
           lead_id: lead?.id || null,
+          discount_request_id: selectedDiscount?.id || null,
         }),
       });
       const d = await res.json();
@@ -250,9 +427,9 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
     }
   };
 
-  const sel = (label, value, opts, k, required, full) => (
+  const sel = (label, value, opts, k, required, full, disabled = false) => (
     <F label={label} required={required} error={errors[k]} full={full}>
-      <TextField select fullWidth size="small" value={value} onChange={setI(k)}
+      <TextField select fullWidth size="small" value={value} onChange={setI(k)} disabled={disabled}
         SelectProps={{ displayEmpty: true }}>
         <MenuItem value="" disabled><em>Select</em></MenuItem>
         {opts.map((o) => <MenuItem key={o} value={o}>{o}</MenuItem>)}
@@ -343,9 +520,32 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
           </Section>
 
           <Section n="2" title="Invoice details">
+            {discountLoadError && (
+              <Alert severity="warning" sx={{ mb: 2 }}>{discountLoadError}</Alert>
+            )}
+            {availableDiscounts.length > 0 && (
+              <Box sx={{ mb: 2 }}>
+                <F label="Approved discount to apply">
+                  <TextField select fullWidth size="small" value={selectedDiscountId}
+                    onChange={(e) => applyApprovedDiscount(e.target.value)}>
+                    <MenuItem value="">No approved discount (normal sale)</MenuItem>
+                    {availableDiscounts.map((request) => (
+                      <MenuItem key={request.id} value={String(request.id)}>
+                        {request.discount_code || `Request #${request.id}`} — approved {inr(Number(request.approved_paise || 0) / 100)}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </F>
+                {selectedDiscount && (
+                  <Typography variant="caption" color="text.secondary">
+                    The approved service, fee, discount, tax rate, and pricing mode are locked to this approval.
+                  </Typography>
+                )}
+              </Box>
+            )}
             <Box sx={grid}>
-              {sel("Invoice Type", inv.invType, ["Excluding Tax", "Including Tax"], "invType")}
-              {sel("Currency", inv.currency, CURRENCIES, "currency", true)}
+              {sel("Invoice Type", inv.invType, ["Excluding Tax", "Including Tax"], "invType", false, false, !!selectedDiscount)}
+              {sel("Currency", inv.currency, CURRENCIES, "currency", true, false, !!selectedDiscount)}
               <F label="Invoice Date" required error={errors.date}>
                 <TextField fullWidth size="small" type="date" value={inv.date} onChange={setI("date")} InputLabelProps={{ shrink: true }} />
               </F>
@@ -356,23 +556,85 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
                   {STATES.map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
                 </TextField>
               </F>
-              <F label="Service Type" required error={errors.serviceId}>
-                <TextField select fullWidth size="small" value={inv.serviceId} onChange={setI("serviceId")}
+              <F label="Primary service" required error={errors.serviceId}>
+                <TextField select fullWidth size="small" value={inv.serviceId} onChange={changeService} disabled={!!selectedDiscount}
                   SelectProps={{ displayEmpty: true }}>
                   <MenuItem value="" disabled><em>Select a service</em></MenuItem>
                   {services.map((s) => <MenuItem key={s.id} value={s.id}>{s.service_name}{s.price ? ` — ${inr(s.price)}` : ""}</MenuItem>)}
                 </TextField>
               </F>
-              <F label="Total Amount" required error={errors.fee}
-                hint={inv.serviceId ? "Filled from the service price. You can change it for this invoice." : undefined}>
-                <TextField fullWidth size="small" value={inv.fee} onChange={setI("fee")} placeholder="0" />
+              <F label="Applicant type">
+                <TextField select fullWidth size="small" value={primaryApplicantType}
+                  onChange={(e) => setPrimaryApplicantType(e.target.value)} disabled={!!selectedDiscount}>
+                  {APPLICANT_TYPES.map((type) => <MenuItem key={type} value={type}>{type}</MenuItem>)}
+                </TextField>
               </F>
-              <F label="Discount (%)" error={errors.disc}>
-                <TextField fullWidth size="small" value={inv.disc} onChange={setI("disc")} placeholder="0" />
+              <F label="Applicants (Qty)" error={errors.serviceLines}>
+                <TextField fullWidth size="small" type="number" value={primaryQuantity}
+                  onChange={(e) => setPrimaryQuantity(Number(e.target.value))}
+                  inputProps={{ min: 1, max: 100, step: 1 }} disabled={!!selectedDiscount} />
+              </F>
+              <F label="Unit fee" required error={errors.fee}
+                hint={inv.serviceId ? "Filled from the catalog; adjustable for a regular invoice." : undefined}>
+                <TextField fullWidth size="small" value={inv.fee} onChange={setI("fee")} placeholder="0" disabled={!!selectedDiscount} />
+              </F>
+              <F label="Primary service amount">
+                <TextField fullWidth size="small" value={money(calc.fee)} disabled />
+              </F>
+              <F label={selectedDiscount ? "Approved Discount Amount" : "Discount (%)"} error={errors.disc}>
+                <TextField fullWidth size="small"
+                  value={selectedDiscount
+                    ? inr(Number(selectedDiscount.approved_paise ?? selectedDiscount.requested_paise) / 100)
+                    : inv.disc}
+                  onChange={selectedDiscount ? undefined : setI("disc")}
+                  placeholder="0" disabled={!!selectedDiscount} />
               </F>
               <F label="Description" full>
                 <TextField fullWidth size="small" value={inv.desc} onChange={setI("desc")} placeholder="Notes shown on the invoice" />
               </F>
+            </Box>
+
+            <Box sx={{ mt: 2 }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.8 }}>
+                <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Additional service lines</Typography>
+                <Button size="small" startIcon={<AddIcon />} disabled={!!selectedDiscount}
+                  onClick={() => setOtherServiceLines((lines) => [
+                    ...lines, { serviceId: "", applicantType: "Spouse", quantity: 1 },
+                  ])} sx={{ textTransform: "none" }}>
+                  Add Another Service
+                </Button>
+              </Box>
+              {otherServiceLines.map((line, index) => {
+                const service = services.find((row) => String(row.id) === String(line.serviceId));
+                const amount = Number(service?.price || 0) * Number(line.quantity || 0);
+                return (
+                  <Box key={index} sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", md: "minmax(160px, 2fr) minmax(120px, 1fr) 90px 120px 130px 40px" }, gap: 1, mb: 1, alignItems: "center" }}>
+                    <TextField select size="small" label="Service" value={line.serviceId} disabled={!!selectedDiscount}
+                      onChange={(e) => setOtherServiceLines((lines) => lines.map((row, i) => i === index ? { ...row, serviceId: e.target.value } : row))}>
+                      <MenuItem value=""><em>Select a service</em></MenuItem>
+                      {services.map((row) => (
+                        <MenuItem key={row.id} value={row.id}>
+                          {row.service_name}{row.price != null && Number.isFinite(Number(row.price)) ? ` — ${inr(row.price)}` : ""}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                    <TextField select size="small" label="Applicant type" value={line.applicantType} disabled={!!selectedDiscount}
+                      onChange={(e) => setOtherServiceLines((lines) => lines.map((row, i) => i === index ? { ...row, applicantType: e.target.value } : row))}>
+                      {APPLICANT_TYPES.map((type) => <MenuItem key={type} value={type}>{type}</MenuItem>)}
+                    </TextField>
+                    <TextField size="small" type="number" label="Qty" value={line.quantity} disabled={!!selectedDiscount}
+                      onChange={(e) => setOtherServiceLines((lines) => lines.map((row, i) => i === index ? { ...row, quantity: e.target.value } : row))}
+                      inputProps={{ min: 1, max: 100, step: 1 }} />
+                    <TextField size="small" label="Unit fee" value={service?.price ? inr(service.price) : "—"} disabled />
+                    <TextField size="small" label="Amount" value={amount ? inr(amount) : "—"} disabled />
+                    <IconButton size="small" aria-label="Remove service" disabled={!!selectedDiscount}
+                      onClick={() => setOtherServiceLines((lines) => lines.filter((_, i) => i !== index))}>
+                      <CloseIcon fontSize="small" />
+                    </IconButton>
+                  </Box>
+                );
+              })}
+              {errors.serviceLines && <Typography variant="caption" color="error">{errors.serviceLines}</Typography>}
             </Box>
 
             {preview && (
@@ -385,27 +647,31 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
 
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
               <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Travelers (Pax)</Typography>
-              <Button size="small" startIcon={<AddIcon />} onClick={() => setPax((p) => [...p, ""])} sx={{ textTransform: "none" }}>Add</Button>
+              <Button size="small" startIcon={<AddIcon />} disabled={!!selectedDiscount}
+                onClick={() => setPax((p) => [...p, ""])} sx={{ textTransform: "none" }}>Add</Button>
             </Box>
             {pax.map((n, i) => (
               <Box key={i} sx={{ display: "grid", gridTemplateColumns: "1fr 34px", gap: 1, mb: 1 }}>
                 <TextField size="small" placeholder="Traveler name" value={n}
-                  onChange={(e) => setPax((p) => p.map((x, j) => j === i ? e.target.value : x))} />
-                <IconButton size="small" onClick={() => setPax((p) => p.filter((_, j) => j !== i))}>×</IconButton>
+                  onChange={(e) => setPax((p) => p.map((x, j) => j === i ? e.target.value : x))} disabled={!!selectedDiscount} />
+                <IconButton size="small" onClick={() => setPax((p) => p.filter((_, j) => j !== i))} disabled={!!selectedDiscount}>×</IconButton>
               </Box>
             ))}
 
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5, mt: 2 }}>
               <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Additional Services (taxable)</Typography>
-              <Button size="small" startIcon={<AddIcon />} onClick={() => setExtra((p) => [...p, { d: "", a: "" }])} sx={{ textTransform: "none" }}>Add</Button>
+              <Button size="small" startIcon={<AddIcon />} disabled={!!selectedDiscount}
+                onClick={() => setExtra((p) => [...p, { d: "", a: "" }])} sx={{ textTransform: "none" }}>Add</Button>
             </Box>
-            <RowEditor rows={extra} onChange={setExtra} />
+            <RowEditor rows={extra} onChange={setExtra} disabled={!!selectedDiscount} />
 
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5, mt: 2 }}>
               <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Pass-Through Expenses (VFS / Flight / Hotel / Insurance — No GST)</Typography>
-              <Button size="small" startIcon={<AddIcon />} onClick={() => setPass((p) => [...p, { d: "", a: "" }])} sx={{ textTransform: "none" }}>Add</Button>
+              <Button size="small" startIcon={<AddIcon />} disabled={!!selectedDiscount}
+                onClick={() => setPass((p) => [...p, { d: "", a: "" }])} sx={{ textTransform: "none" }}>Add</Button>
             </Box>
-            <RowEditor rows={pass} onChange={setPass} placeholders={["VFS Fees / Flight Ticket / Hotel Booking", "Amount"]} />
+            <RowEditor rows={pass} onChange={setPass} disabled={!!selectedDiscount}
+              placeholders={["VFS Fees / Flight Ticket / Hotel Booking", "Amount"]} />
           </Section>
 
           <Section n="3" title="Payment and totals">
@@ -460,8 +726,8 @@ export default function SaleWizardDialog({ open, onClose, lead, onSuccess }) {
           {[
             ["Lead", lead?.lead_name || "—"],
             ["Customer", activeCustomer?.name || cust.name || "Not set"],
-            ["Service", services.find((s) => String(s.id) === String(inv.serviceId))?.service_name || "Not set"],
-            ["Total amount", money(calc.fee)],
+            ["Service lines", `${1 + otherServiceLines.length}`],
+            ["Service fees", money(calc.serviceTotal)],
             calc.exT ? ["Additional services", money(calc.exT)] : null,
             calc.disc ? ["Discount", `− ${money(calc.disc)}`] : null,
             ["Invoice amount", money(calc.net)],

@@ -3,6 +3,7 @@ import MainLayout from "./layouts/MainLayout";
 import Login from "./pages/Login";
 import ProtectedRoute from "./components/ProtectedRoute";
 import LeadProfileHistory from "./pages/LeadProfileHistory";
+import DiscountEmailAction from "./pages/DiscountEmailAction";
 
 function App() {
   return (
@@ -17,6 +18,7 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/discount-email-action/:token" element={<DiscountEmailAction />} />
         <Route
           path="/*"
           element={

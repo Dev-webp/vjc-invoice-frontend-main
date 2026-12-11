@@ -78,6 +78,7 @@ function Invoices() {
     balanceAmount:          Number(inv.balance_amount || 0),
     status:                 inv.status || "Approved",
     serviceType:            inv.service_type || "",
+    items:                  Array.isArray(inv.items) ? inv.items : [],
     notes:                  inv.notes || "",
   });
 
@@ -313,6 +314,33 @@ const filtered = normalizedInvoices
             </Grid>
 
             <Divider sx={{ my: 2 }} />
+
+            {selected.items.length > 0 && (
+              <TableContainer component={Paper} variant="outlined" sx={{ mb: 2 }}>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell><strong>Service</strong></TableCell>
+                      <TableCell><strong>Applicant Type</strong></TableCell>
+                      <TableCell align="right"><strong>Qty</strong></TableCell>
+                      <TableCell align="right"><strong>Unit Fee</strong></TableCell>
+                      <TableCell align="right"><strong>Amount</strong></TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {selected.items.map((item, index) => (
+                      <TableRow key={`${item.item_id || item.description || "item"}-${index}`}>
+                        <TableCell>{item.description || "Service"}</TableCell>
+                        <TableCell>{item.applicant_type || "—"}</TableCell>
+                        <TableCell align="right">{item.quantity || "—"}</TableCell>
+                        <TableCell align="right">{item.unit_price == null ? "—" : formatPrice(item.unit_price)}</TableCell>
+                        <TableCell align="right">{formatPrice(item.amount || 0)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
 
             <Box sx={{ bgcolor: "#f9f9f9", p: 2, borderRadius: 1 }}>
               <Box sx={{ display: "flex", justifyContent: "space-between", mb: 1 }}>
