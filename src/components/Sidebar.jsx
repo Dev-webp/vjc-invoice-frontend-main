@@ -20,6 +20,7 @@ import FactCheckIcon from "@mui/icons-material/FactCheck";
 import AssignmentIndIcon from "@mui/icons-material/AssignmentInd";
 import SettingsIcon from "@mui/icons-material/Settings";
 import BuildIcon from "@mui/icons-material/Build";
+import SchoolIcon from "@mui/icons-material/School";
 
 const API = import.meta.env.VITE_API_URL ||
   (['localhost', '127.0.0.1'].includes(window.location.hostname)
@@ -203,6 +204,7 @@ console.log("Logged User =", user);
         { name: "Dashboard", icon: <DashboardIcon /> },
         { name: "Leads", icon: <PersonSearchIcon /> },
         { name: "Customers", icon: <PeopleIcon /> },
+        { name: "Programs", icon: <SchoolIcon /> },
         { name: "Services", icon: <InventoryIcon /> },
         { name: "Proforma Invoice", icon: <RequestQuoteIcon /> },
        { name: "Approval Requests", icon: <FactCheckIcon /> },
@@ -221,6 +223,7 @@ console.log("Logged User =", user);
         { name: "Dashboard", icon: <DashboardIcon /> },
         { name: "Leads", icon: <PersonSearchIcon /> },
         { name: "Customers", icon: <PeopleIcon /> },
+        { name: "Programs", icon: <SchoolIcon /> },
         { name: "Services", icon: <InventoryIcon /> },
         { name: "Proforma Invoice", icon: <RequestQuoteIcon /> },
         { name: "Approved Invoices", icon: <ReceiptLongIcon /> },
@@ -237,6 +240,7 @@ console.log("Logged User =", user);
     "Dashboard": "dashboard",
      "Leads": "customers",  // Changed from "leads" to "customers" to match HRMS
     "Customers": "customers",
+    "Programs": "customers",
     "Services": "services",
     "Proforma Invoice": "quotes",
       "Approval Requests": "invoices",

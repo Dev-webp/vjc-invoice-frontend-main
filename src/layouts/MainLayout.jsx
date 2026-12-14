@@ -20,6 +20,7 @@ import Employees from "../pages/Employees";
 import AllEmployees from "../pages/AllEmployees.jsx";
 import AdminSettings from "../pages/AdminSettings.jsx";
 import DiscountApprovals from "../pages/DiscountApprovals.jsx";
+import Programs from "../pages/Programs.jsx";
 const MainLayout = () => {
   const [page, setPage] = useState("Dashboard");
 
@@ -54,6 +55,8 @@ const MainLayout = () => {
           {page === "Leads" && <Leads />}
 
           {page === "Customers" && <Customers />}
+
+          {page === "Programs" && <Programs />}
 
           {page === "Services" && <Items />}
 
