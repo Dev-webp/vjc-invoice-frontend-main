@@ -127,6 +127,13 @@ export default function Courses() {
   const [editing, setEditing] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [saving, setSaving] = useState(false);
+  const [meta, setMeta] = useState({ countries: [], universities: [] });
+
+  useEffect(() => {
+    API.get("/courses/meta").then(({ data }) => {
+      if (data.success) setMeta({ countries: data.countries || [], universities: data.universities || [] });
+    }).catch(() => {});
+  }, []);
 
   const EDIT_FIELDS = [
     ["course_name", "Course Name"], ["university_name", "University"],
@@ -305,8 +312,13 @@ export default function Courses() {
       <Box sx={{ flex: 1, minWidth: 0 }}>
         {/* Search row */}
         <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px,1fr))", gap: 1.5, mb: 2 }}>
+          <TextField select size="small" fullWidth label="Country"
+            value={draftQ.country}
+            onChange={(e) => { const v = e.target.value; setDraftQ((d) => ({ ...d, country: v })); setQ((p) => ({ ...p, country: v })); setPage(1); }}>
+            <MenuItem value="">All Countries</MenuItem>
+            {meta.countries.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
+          </TextField>
           {[
-            ["country", "Search Country"],
             ["university", "Search University"],
             ["course", "Search By Programs"],
             ["entry", "Student eligibility"],

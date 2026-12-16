@@ -204,7 +204,6 @@ console.log("Logged User =", user);
         { name: "Dashboard", icon: <DashboardIcon /> },
         { name: "Leads", icon: <PersonSearchIcon /> },
         { name: "Customers", icon: <PeopleIcon /> },
-        { name: "Programs", icon: <SchoolIcon /> },
         { name: "Courses", icon: <SchoolIcon /> },
         { name: "Services", icon: <InventoryIcon /> },
         { name: "Proforma Invoice", icon: <RequestQuoteIcon /> },
@@ -224,7 +223,6 @@ console.log("Logged User =", user);
         { name: "Dashboard", icon: <DashboardIcon /> },
         { name: "Leads", icon: <PersonSearchIcon /> },
         { name: "Customers", icon: <PeopleIcon /> },
-        { name: "Programs", icon: <SchoolIcon /> },
         { name: "Courses", icon: <SchoolIcon /> },
         { name: "Services", icon: <InventoryIcon /> },
         { name: "Proforma Invoice", icon: <RequestQuoteIcon /> },
@@ -242,7 +240,6 @@ console.log("Logged User =", user);
     "Dashboard": "dashboard",
      "Leads": "customers",  // Changed from "leads" to "customers" to match HRMS
     "Customers": "customers",
-    "Programs": "customers",
     "Courses": "customers",
     "Services": "services",
     "Proforma Invoice": "quotes",
