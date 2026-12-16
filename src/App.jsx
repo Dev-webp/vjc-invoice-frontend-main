@@ -4,6 +4,7 @@ import Login from "./pages/Login";
 import ProtectedRoute from "./components/ProtectedRoute";
 import LeadProfileHistory from "./pages/LeadProfileHistory";
 import DiscountEmailAction from "./pages/DiscountEmailAction";
+import Courses from "./pages/Courses";
 
 function App() {
   return (
@@ -19,6 +20,14 @@ function App() {
           }
         />
         <Route path="/discount-email-action/:token" element={<DiscountEmailAction />} />
+        <Route
+          path="/courses"
+          element={
+            <ProtectedRoute>
+              <Courses />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/*"
           element={

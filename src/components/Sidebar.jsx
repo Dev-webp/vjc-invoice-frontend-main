@@ -205,6 +205,7 @@ console.log("Logged User =", user);
         { name: "Leads", icon: <PersonSearchIcon /> },
         { name: "Customers", icon: <PeopleIcon /> },
         { name: "Programs", icon: <SchoolIcon /> },
+        { name: "Courses", icon: <SchoolIcon /> },
         { name: "Services", icon: <InventoryIcon /> },
         { name: "Proforma Invoice", icon: <RequestQuoteIcon /> },
        { name: "Approval Requests", icon: <FactCheckIcon /> },
@@ -224,6 +225,7 @@ console.log("Logged User =", user);
         { name: "Leads", icon: <PersonSearchIcon /> },
         { name: "Customers", icon: <PeopleIcon /> },
         { name: "Programs", icon: <SchoolIcon /> },
+        { name: "Courses", icon: <SchoolIcon /> },
         { name: "Services", icon: <InventoryIcon /> },
         { name: "Proforma Invoice", icon: <RequestQuoteIcon /> },
         { name: "Approved Invoices", icon: <ReceiptLongIcon /> },
@@ -241,6 +243,7 @@ console.log("Logged User =", user);
      "Leads": "customers",  // Changed from "leads" to "customers" to match HRMS
     "Customers": "customers",
     "Programs": "customers",
+    "Courses": "customers",
     "Services": "services",
     "Proforma Invoice": "quotes",
       "Approval Requests": "invoices",
@@ -321,7 +324,7 @@ const finalMenuItems =
         {finalMenuItems.map((item, index) => (
           <div
             key={item.name}
-            onClick={() => setPage(item.name)}
+            onClick={() => (item.name === "Courses" ? window.open("/courses", "_blank") : setPage(item.name))}
             style={{
               display: "flex",
               alignItems: "center",
