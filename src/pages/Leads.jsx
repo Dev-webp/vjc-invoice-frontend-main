@@ -3350,6 +3350,7 @@ function LeadFiltersForm({ filters, onChange, employeeOptions, isChairman, searc
       <TextField select size="small" label="Date field" value={filters.dateField || "created"} onChange={setField("dateField")}>
         <MenuItem value="created">Lead created date</MenuItem>
         <MenuItem value="assigned">Lead assigned date</MenuItem>
+        <MenuItem value="updated">Lead updated date</MenuItem>
       </TextField>
       <FormControl size="small" fullWidth>
         <InputLabel id="lead-date-mode-label">Date filter</InputLabel>
