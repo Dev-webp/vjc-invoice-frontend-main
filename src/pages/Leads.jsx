@@ -1732,7 +1732,10 @@ function PendingAssignmentTab() {
       );
       case "sla": return <SlaCountdown deadline={lead.sla_deadline} status={lead.status} />;
       case "created": return lead.created_at ? fmtD(lead.created_at) : "—";
-      case "updated": return lead.updated_at ? fmtD(lead.updated_at) : "—";
+      case "updated": {
+        const updatedAt = lead.latest_activity_at || lead.updated_at;
+        return updatedAt ? fmtD(updatedAt) : "—";
+      }
       default: return "—";
     }
   };
@@ -3899,7 +3902,10 @@ function LeadManagement() {
       );
       case "sla": return <SlaCountdown deadline={lead.sla_deadline} status={lead.status} />;
       case "created": return lead.created_at ? fmtD(lead.created_at) : "—";
-      case "updated": return lead.updated_at ? fmtD(lead.updated_at) : "—";
+      case "updated": {
+        const updatedAt = lead.latest_activity_at || lead.updated_at;
+        return updatedAt ? fmtD(updatedAt) : "—";
+      }
       default: return "—";
     }
   };
