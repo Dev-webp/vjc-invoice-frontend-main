@@ -3995,7 +3995,7 @@ function LeadManagement() {
               />
               <Chip
                 clickable
-                label="Pending today"
+                label="Follow-up pending today"
                 onClick={() => {
                   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
                   setLeadFilters((f) => ({
