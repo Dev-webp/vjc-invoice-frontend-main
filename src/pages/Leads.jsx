@@ -451,28 +451,6 @@ const chipColor = (status) => {
   }
 };
 
-// Mirrors the backend urgency ordering in lead.model.js — used for badges + strip.
-const TERMINAL_LEAD_STATUSES = new Set(["Closed", "Dead", "CONVERTED", "VISA APPROVED", "Pending Agreement"]);
-const istToday = (v) => v && String(v).slice(0, 10) === new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-const leadPriority = (lead) => {
-  if (!lead || TERMINAL_LEAD_STATUSES.has(lead.status)) return null;
-  const now = Date.now();
-  const sla = lead.sla_deadline ? new Date(lead.sla_deadline).getTime() : null;
-  if (sla && sla < now + 10 * 60 * 1000 && !istToday(lead.latest_activity_at)) {
-    return sla < now
-      ? { rank: 0, label: "SLA Breached", color: "#B3261E", bg: "#FDE8E7" }
-      : { rank: 0, label: "SLA < 10m", color: "#B3261E", bg: "#FDE8E7" };
-  }
-  const assigned = lead.assigned_at ? new Date(lead.assigned_at).getTime() : null;
-  if (assigned && now - assigned < 30 * 60 * 1000 && !lead.latest_feedback) {
-    return { rank: 1, label: "New — no response", color: "#9A3412", bg: "#FFF3E0" };
-  }
-  if (istToday(lead.next_followup_date)) {
-    return { rank: 2, label: "Follow-up today", color: "#174A85", bg: "#E8F0FE" };
-  }
-  return null;
-};
-
 // AFTER
 const EMPTY_LEAD_FORM = {
   lead_name: "",
@@ -3862,11 +3840,6 @@ function LeadManagement() {
   });
   const visibleLeads = filteredLeads;
   const visibleCols = LIST_COLUMNS.filter((c) => c.required || listCols.includes(c.key));
-  const priorityCounts = filteredLeads.reduce((acc, l) => {
-    const p = leadPriority(l);
-    if (p) acc[p.rank] = (acc[p.rank] || 0) + 1;
-    return acc;
-  }, {});
   const cellFor = (key, lead) => {
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
     const due = lead.next_followup_date ? String(lead.next_followup_date).slice(0, 10) : "";
@@ -3883,9 +3856,6 @@ function LeadManagement() {
             <ShareIcon sx={{ fontSize: 16 }} />
           </IconButton>
           <Box sx={{ fontWeight: 600, color: "#174A85" }}>{lead.lead_name}</Box>
-          {(() => { const p = leadPriority(lead); return p ? (
-            <Chip size="small" label={p.label} sx={{ height: 20, fontSize: 10.5, fontWeight: 700, color: p.color, bgcolor: p.bg, border: `1px solid ${p.color}33` }} />
-          ) : null; })()}
         </Box>
       );
       case "mobile": return lead.contact_number || "—";
@@ -4196,18 +4166,6 @@ function LeadManagement() {
         </Box>
       )}
 
-      {((priorityCounts[0] || 0) + (priorityCounts[1] || 0) + (priorityCounts[2] || 0)) > 0 && (
-        <Alert severity="warning" sx={{ mb: 1.5, alignItems: "center", "& .MuiAlert-message": { width: "100%" } }}>
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
-            <Typography variant="body2" fontWeight={700}>Needs attention:</Typography>
-            {(priorityCounts[0] || 0) > 0 && <Chip size="small" label={`${priorityCounts[0]} SLA urgent`} sx={{ bgcolor: "#FDE8E7", color: "#B3261E", fontWeight: 700 }} />}
-            {(priorityCounts[1] || 0) > 0 && <Chip size="small" label={`${priorityCounts[1]} fresh — no response`} sx={{ bgcolor: "#FFF3E0", color: "#9A3412", fontWeight: 700 }} />}
-            {(priorityCounts[2] || 0) > 0 && <Chip size="small" label={`${priorityCounts[2]} follow-up today`} sx={{ bgcolor: "#E8F0FE", color: "#174A85", fontWeight: 700 }} />}
-            <Typography variant="caption" color="text.secondary">Sorted by urgency — urgent leads are on top.</Typography>
-          </Stack>
-        </Alert>
-      )}
-
       {loading ? (
         <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
           <CircularProgress />
@@ -4247,7 +4205,6 @@ function LeadManagement() {
                   sx={{
                     cursor: "pointer",
                     bgcolor: statusRowColor(lead.status),
-                    borderLeft: leadPriority(lead) ? `3px solid ${leadPriority(lead).color}` : undefined,
                     "&:hover": { bgcolor: `${statusRowColor(lead.status)} !important` },
                     "&.MuiTableRow-hover:hover": { bgcolor: `${statusRowColor(lead.status)} !important` },
                   }}
