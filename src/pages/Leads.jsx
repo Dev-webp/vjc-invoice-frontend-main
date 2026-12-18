@@ -3552,6 +3552,7 @@ function LeadManagement() {
     //   const [notesOpen, setNotesOpen] = useState(false);
   const [notesLead, setNotesLead] = useState(null);
   const [downloading, setDownloading] = useState(false);
+  const [chipCounts, setChipCounts] = useState({ without: null, pending: null });
 
   useEffect(() => {
     const openWalkIn = () => {
@@ -3624,6 +3625,25 @@ function LeadManagement() {
       setLoading(false);
     }
   };
+
+  // Counts shown on the quick-filter chips — same filters the chips apply.
+  const fetchChipCounts = async () => {
+    try {
+      const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+      const countFor = (qs) => fetch(`${API}/leads?${qs}`, { headers: authHeader() }).then((r) => r.json());
+      const [a, b] = await Promise.all([
+        countFor(new URLSearchParams({ followup: "without", dateFrom: weekAgo, dateTo: today, dateField: "created", excludeDead: "true", page: "0", limit: "1" })),
+        countFor(new URLSearchParams({ followup: "pending", followupDate: today, excludeDead: "true", page: "0", limit: "1" })),
+      ]);
+      setChipCounts({ without: a.total ?? null, pending: b.total ?? null });
+    } catch { /* counts are best-effort */ }
+  };
+  useEffect(() => {
+    fetchChipCounts();
+    const t = setInterval(fetchChipCounts, 60000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => { setPage(0); }, [leadFilters, search]);
   useEffect(() => { fetchLeads(); }, [leadFilters, page, rowsPerPage, search]);
@@ -3983,7 +4003,7 @@ function LeadManagement() {
             <>
               <Chip
                 clickable
-                label="No follow-up (7d)"
+                label={`No follow-up (7d)${chipCounts.without != null ? ` (${chipCounts.without})` : ""}`}
                 onClick={() => {
                   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
                   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -3995,7 +4015,7 @@ function LeadManagement() {
               />
               <Chip
                 clickable
-                label="Follow-up pending today"
+                label={`Follow-up pending today${chipCounts.pending != null ? ` (${chipCounts.pending})` : ""}`}
                 onClick={() => {
                   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
                   setLeadFilters((f) => ({
