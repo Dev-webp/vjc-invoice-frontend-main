@@ -157,7 +157,7 @@ export default function AgreementPanel({ invoice, onClose }) {
       <DialogActions sx={{ px: 3, py: 1.5 }}>
         <Button onClick={onClose} sx={btn}>Close</Button>
         {!loading && !hasLive && services.length > 0 && (
-          <Button variant="contained" onClick={() => setDlg(services.length > 1 ? { type: "pick" } : { type: "form", serviceKey: services[0].service_key })}
+          <Button variant="contained" onClick={() => setDlg({ type: "pick" })}
             sx={{ ...btn, bgcolor: TEAL, "&:hover": { bgcolor: "#095a54" } }}>
             Create Agreement
           </Button>
