@@ -7,6 +7,8 @@ import { LogDialog } from "./ContactAttemptTab";
 import { TimelineDialog } from "./RecyclingQueueTab";
 import SaleWizardDialog from "./SaleWizardDialog";
 import DiscountRequestDialog from "./DiscountRequestDialog";
+import AgreementPanel from "./AgreementPanel";
+import { call as agreementCall } from "./agreementApi";
 
 const API = import.meta.env.VITE_API_URL ||
   (["localhost", "127.0.0.1"].includes(window.location.hostname)
@@ -49,6 +51,9 @@ export default function LeadDrawer({ lead, onClose, onFollowup, onNotes, onChang
   const [approvedDiscounts, setApprovedDiscounts] = useState([]);
   const [discountLoadError, setDiscountLoadError] = useState("");
   const [approvedDiscountId, setApprovedDiscountId] = useState("");
+  const [agreementInvoices, setAgreementInvoices] = useState([]);
+  const [agreementPanel, setAgreementPanel] = useState(null);
+  const [agreementPick, setAgreementPick] = useState(false);
   const leadId = lead?.id;
 
   useEffect(() => {
@@ -95,6 +100,15 @@ export default function LeadDrawer({ lead, onClose, onFollowup, onNotes, onChang
     return () => { live = false; };
   }, [leadId]);
 
+  useEffect(() => {
+    if (!leadId) return undefined;
+    let live = true;
+    agreementCall(`/eligible?lead_id=${leadId}`)
+      .then((d) => { if (live) setAgreementInvoices(d.invoices || []); })
+      .catch(() => { if (live) setAgreementInvoices([]); });
+    return () => { live = false; };
+  }, [leadId]);
+
   if (!lead) return null;
 
   const submitAttempt = async (l, body) => {
@@ -105,6 +119,21 @@ export default function LeadDrawer({ lead, onClose, onFollowup, onNotes, onChang
       else { setDlg(null); onChanged?.(); }
     } catch { alert("Could not save: request failed"); }
     setBusy(false);
+  };
+
+  const toAgreementInvoice = (inv) => ({
+    id: inv.id,
+    invoiceNo: inv.invoice_number,
+    customerName: lead.lead_name || lead.customer_name || "",
+    grandTotal: Number(inv.grand_total ?? inv.total_amount ?? 0),
+  });
+  const openAgreement = () => {
+    if (agreementInvoices.length === 1) setAgreementPanel(toAgreementInvoice(agreementInvoices[0]));
+    else setAgreementPick(true);
+  };
+  const closeAgreementPanel = () => {
+    setAgreementPanel(null);
+    agreementCall(`/eligible?lead_id=${leadId}`).then((d) => setAgreementInvoices(d.invoices || [])).catch(() => {});
   };
 
   const btn = { textTransform: "none", minHeight: 44 };
@@ -127,6 +156,11 @@ export default function LeadDrawer({ lead, onClose, onFollowup, onNotes, onChang
         <Button variant="outlined" onClick={() => setDlg("timeline")} sx={btn}>Timeline</Button>
         <Button variant="outlined" onClick={() => setDlg("discount")} sx={{ ...btn, borderColor: "#E3A648", color: "#7A4000" }}>Discount Request</Button>
         <Button variant="contained" onClick={() => { setApprovedDiscountId(""); setDlg("sale"); }} sx={{ ...btn, bgcolor: UI.teal, "&:hover": { bgcolor: "#095a54" } }}>Convert to Sale</Button>
+        {agreementInvoices.length > 0 && (
+          <Button variant="outlined" onClick={openAgreement} sx={btn}>
+            Agreement{agreementInvoices.length > 1 ? ` (${agreementInvoices.length})` : ""}
+          </Button>
+        )}
       </Stack>
       {discountLoadError && <Alert severity="error">{discountLoadError}</Alert>}
       {approvedDiscounts.map((request) => (
@@ -187,6 +221,24 @@ export default function LeadDrawer({ lead, onClose, onFollowup, onNotes, onChang
           ))}
         </Box>
       </Box>
+
+      {agreementPick && (
+        <SideDrawer open onClose={() => setAgreementPick(false)} title="Choose invoice for agreement">
+          <Stack spacing={1}>
+            {agreementInvoices.map((inv) => (
+              <Button
+                key={inv.id}
+                variant="outlined"
+                onClick={() => { setAgreementPick(false); setAgreementPanel(toAgreementInvoice(inv)); }}
+                sx={{ ...btn, justifyContent: "flex-start" }}
+              >
+                {inv.invoice_number} · ₹{Number(inv.grand_total ?? inv.total_amount ?? 0).toLocaleString("en-IN")}
+              </Button>
+            ))}
+          </Stack>
+        </SideDrawer>
+      )}
+      {agreementPanel && <AgreementPanel invoice={agreementPanel} onClose={closeAgreementPanel} />}
 
       {dlg === "attempt" && <LogDialog lead={lead} preset={{}} busy={busy} onClose={() => setDlg(null)} onSubmit={submitAttempt} />}
       {dlg === "timeline" && <TimelineDialog lead={lead} onClose={() => setDlg(null)} />}

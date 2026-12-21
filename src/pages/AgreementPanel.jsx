@@ -1,11 +1,11 @@
 // Agreement for one approved invoice. Opened from the Actions column on Approved Invoices.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
   FormControlLabel, Radio, RadioGroup, Stack, TextField, Typography,
 } from "@mui/material";
 import AgreementDialog from "./AgreementDialog";
-import { call, fetchFile, roleFromToken } from "./agreementApi";
+import { API, call, fetchFile, roleFromToken } from "./agreementApi";
 
 const TEAL = "#0f9b8e";
 const COLORS = { Draft: "default", Generated: "warning", Signed: "success", Cancelled: "error" };
@@ -91,6 +91,10 @@ export default function AgreementPanel({ invoice, onClose }) {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [dlg, setDlg] = useState(null); // { type: 'form'|'upload'|'cancel'|'pick', agreement? }
+  const [copiedId, setCopiedId] = useState(null);
+  const [scanTarget, setScanTarget] = useState(null);
+  const [opsSent, setOpsSent] = useState({});
+  const scanInputRef = useRef(null);
   const isChairman = roleFromToken() === "chairman";
 
   const load = useCallback(async () => {
@@ -110,6 +114,28 @@ export default function AgreementPanel({ invoice, onClose }) {
   }, [invoice.id]);
 
   const act = async (fn) => { try { setErr(""); await fn(); } catch (e) { setErr(e.message); } };
+  const sendToOps = async () => {
+    try {
+      setErr("");
+      const r = await fetch(`${API}/invoices/${invoice.id}/send-to-ops`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${localStorage.getItem("vjc_invoice_auth")}` },
+      });
+      const d = await r.json();
+      if (!r.ok || !d.success) throw new Error(d.message || "Failed to send to Ops");
+      setOpsSent(true);
+    } catch (e) { setErr(e.message); }
+  };
+  const onScanFile = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f || !scanTarget) return;
+    const form = new FormData();
+    form.append("file", f);
+    try { setErr(""); await call(`/${scanTarget}/scan`, { method: "POST", form }); await load(); }
+    catch (x) { setErr(x.message); }
+    setScanTarget(null);
+  };
   const recreate = (a) => act(async () => { const v = await call(`/${a.id}/recreate`, { method: "POST" }); await load(); setDlg({ type: "form", agreement: v.agreement }); });
   const svcName = (k) => services.find((s) => s.service_key === k)?.name || k;
   const btn = { textTransform: "none" };
@@ -137,12 +163,37 @@ export default function AgreementPanel({ invoice, onClose }) {
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
               {a.status === "Draft" && <Button size="small" variant="outlined" sx={btn} onClick={() => setDlg({ type: "form", agreement: a })}>Continue editing</Button>}
               {a.status !== "Draft" && a.status !== "Cancelled" && (
+                <>
                 <Button size="small" variant="outlined" sx={btn} onClick={() => act(() => fetchFile(`/${a.id}/pdf`, { name: `${a.agreement_no}.pdf` }))}>Download to print</Button>
+                {a.status === "Generated" && a.sign_token && (
+                  <Button size="small" variant="outlined" sx={btn}
+                    onClick={() => {
+                      navigator.clipboard?.writeText(`${API}/agreements/public/${a.sign_token}`).catch(() => {});
+                      setCopiedId(a.id); setTimeout(() => setCopiedId(null), 2000);
+                    }}>
+                    {copiedId === a.id ? "Link copied" : "Copy signing link"}
+                  </Button>
+                )}
+                </>
+              )}
+              {a.status === "Generated" && (
+                <Button size="small" variant="outlined" sx={btn}
+                  onClick={() => { setScanTarget(a.id); scanInputRef.current?.click(); }}>
+                  {a.scan_name ? "Replace bond paper scan" : "Upload bond paper scan"}
+                </Button>
+              )}
+              {a.status === "Generated" && a.scan_name && (
+                <Typography variant="caption" color="text.secondary" sx={{ alignSelf: "center" }}>scan: {a.scan_name}</Typography>
               )}
               {a.status === "Generated" && <Button size="small" variant="contained" sx={btn} onClick={() => setDlg({ type: "upload", agreement: a })}>Upload signed copy</Button>}
               {a.status === "Signed" && (
                 <Button size="small" variant="outlined" sx={btn} onClick={() => act(() => fetchFile(`/${a.id}/signed-file`, { name: a.signed_file_name || "signed.pdf" }))}>Download signed copy</Button>
               )}
+              {a.status === "Signed" && (opsSent ? (
+                <Chip size="small" color="success" variant="outlined" label="Sent to Ops" />
+              ) : (
+                <Button size="small" variant="contained" sx={{ ...btn, bgcolor: "#7b1fa2", "&:hover": { bgcolor: "#4a148c" } }} onClick={sendToOps}>Send to Ops</Button>
+              ))}
               {isChairman && (a.status === "Generated" || a.status === "Signed") && (
                 <Button size="small" color="error" sx={btn} onClick={() => setDlg({ type: "cancel", agreement: a })}>Cancel</Button>
               )}
@@ -188,6 +239,8 @@ export default function AgreementPanel({ invoice, onClose }) {
           onChanged={load}
         />
       )}
+      <input ref={scanInputRef} type="file" accept="application/pdf,image/jpeg,image/png" style={{ display: "none" }} onChange={onScanFile} />
+
       {dlg?.type === "upload" && <UploadDialog agreement={dlg.agreement} onClose={() => setDlg(null)} onDone={() => { setDlg(null); load(); }} />}
       {dlg?.type === "cancel" && <CancelDialog agreement={dlg.agreement} onClose={() => setDlg(null)} onDone={() => { setDlg(null); load(); }} />}
     </Dialog>
