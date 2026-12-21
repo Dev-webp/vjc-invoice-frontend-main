@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
+import AgreementPanel from "./AgreementPanel";
 import {
   Box, Typography, Grid, Card, CardContent, Button, TextField,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
@@ -41,6 +42,7 @@ function Invoices() {
   const [selected, setSelected] = useState(null);
   const [search, setSearch]     = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [agreementFor, setAgreementFor] = useState(null);
   const [page, setPage] = useState(1);        // NEW — pagination
   const PAGE_SIZE = 25;                        // NEW
   const [yearFilter, setYearFilter] = useState("All");     // NEW
@@ -261,6 +263,9 @@ const filtered = normalizedInvoices
                   <Button size="small" onClick={() => handleDownloadPdf(inv.id, inv.customerName)}>
                     Download PDF
                   </Button>
+                  {inv.status === "Approved" && (
+                    <Button size="small" onClick={() => setAgreementFor(inv)}>Agreement</Button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}
@@ -381,6 +386,7 @@ const filtered = normalizedInvoices
           <Button onClick={() => setViewOpen(false)}>Close</Button>
         </DialogActions>
       </Dialog>
+      {agreementFor && <AgreementPanel invoice={agreementFor} onClose={() => setAgreementFor(null)} />}
     </Box>
   );
 }
