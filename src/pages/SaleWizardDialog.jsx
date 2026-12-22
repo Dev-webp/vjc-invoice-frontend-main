@@ -556,7 +556,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
             )}
             {availableDiscounts.length > 0 && (
               <Box sx={{ mb: 2 }}>
-                <F label="Approved discount to apply">
+                <F label="Step 1 — Apply an approved discount (optional)">
                   <TextField select fullWidth size="small" value={selectedDiscountId}
                     onChange={(e) => applyApprovedDiscount(e.target.value)}>
                     <MenuItem value="">No approved discount (normal sale)</MenuItem>
@@ -567,9 +567,15 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
                     ))}
                   </TextField>
                 </F>
-                {selectedDiscount && (
+                {selectedDiscount ? (
+                  <Alert severity="info" sx={{ mt: 1 }}>
+                    <b>Using approval {selectedDiscount.discount_code || `#${selectedDiscount.id}`}.</b> The service, fee, discount,
+                    GST rate and pricing mode are fixed by this approval. You can still tick Additional fee items (in Invoice details) and add
+                    other lines.
+                  </Alert>
+                ) : (
                   <Typography variant="caption" color="text.secondary">
-                    The approved service, fee, discount, tax rate, and pricing mode are locked to this approval.
+                    Choose an approved discount only if this client has one. Otherwise keep "No approved discount".
                   </Typography>
                 )}
               </Box>
