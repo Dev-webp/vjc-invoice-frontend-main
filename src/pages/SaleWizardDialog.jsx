@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import {
   Dialog, Box, Typography, TextField, MenuItem, Button,
-  IconButton, CircularProgress, Alert,
+  IconButton, CircularProgress, Alert, Checkbox, FormControlLabel,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import AddIcon from "@mui/icons-material/Add";
@@ -33,6 +33,13 @@ const discountPax = (request, fallback = "") => {
     .filter((name) => name.trim());
   return names.length ? names : fallback ? [fallback] : [];
 };
+// Additional fee: fixed management amounts (Service Master). No GST, no discount.
+const ADDON_FIELDS = [
+  ["insurance", "Insurance", "addon_insurance"],
+  ["vendor_visa", "Vendor/Visa fee", "addon_vendor_visa"],
+  ["dummy_tickets", "Dummy tickets", "addon_dummy_tickets"],
+];
+
 const discountLines = (lines) => (Array.isArray(lines) ? lines : []).map((line) => ({
   d: line.description || "",
   a: (Number(line.amount_paise || 0) / 100).toFixed(2),
@@ -117,6 +124,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
   const [pax, setPax] = useState(() => [lead?.lead_name || ""]);
   const [extra, setExtra] = useState([]);
   const [pass, setPass] = useState([]);
+  const [addons, setAddons] = useState({ insurance: false, vendor_visa: false, dummy_tickets: false });
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(null);
@@ -250,6 +258,14 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
   const custState = activeCustomer?.state || cust.state;
 
   // ── Calculation (display only — server recomputes on save) ──
+  // Ticked Additional fee lines for the chosen service (amounts from Service Master).
+  const primaryRow = services.find((s) => String(s.id) === String(inv.serviceId));
+  const addonLines = ADDON_FIELDS
+    .filter(([key]) => addons[key])
+    .map(([key, label, field]) => ({ key, description: label, amount: Number(primaryRow?.[field] || 0) }))
+    .filter((line) => line.amount > 0);
+  const addonPaise = addonLines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0);
+
   const calc = (() => {
     const fee = Math.round((parseFloat(inv.fee) || 0) * Number(primaryQuantity || 0) * 100);
     const otherServicePaise = otherServiceLines.reduce((sum, line) => {
@@ -258,7 +274,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
     }, 0);
     const otherChargesPaise = extra.reduce((s, r) => s + Math.round((parseFloat(r.a) || 0) * 100), 0);
     const exT = otherServicePaise + otherChargesPaise;
-    const passT = pass.reduce((s, r) => s + Math.round((parseFloat(r.a) || 0) * 100), 0);
+    const passT = pass.reduce((s, r) => s + Math.round((parseFloat(r.a) || 0) * 100), 0) + addonPaise;
     const gross = fee + exT;
     const disc = selectedDiscount
       ? Number(selectedDiscount.approved_paise ?? selectedDiscount.requested_paise)
@@ -393,6 +409,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
             }),
             ...extra.filter((r) => r.d || r.a).map((r) => ({ description: r.d || "Additional Service", amount: Number(r.a || 0), taxable: true })),
             ...pass.filter((r) => r.d || r.a).map((r) => ({ description: r.d || "Expense", amount: Number(r.a || 0), taxable: false })),
+            ...addonLines.map((line) => ({ description: line.description, amount: line.amount, taxable: false })),
           ],
           pax: pax.filter((name) => name && name.trim()).map((name) => ({ name: name.trim() })),
           grand_total: calc.grand / 100, balance_amount: calc.bal / 100,
@@ -665,13 +682,24 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
             </Box>
             <RowEditor rows={extra} onChange={setExtra} disabled={!!selectedDiscount} />
 
-            <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5, mt: 2 }}>
-              <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Pass-Through Expenses (VFS / Flight / Hotel / Insurance — No GST)</Typography>
-              <Button size="small" startIcon={<AddIcon />} disabled={!!selectedDiscount}
-                onClick={() => setPass((p) => [...p, { d: "", a: "" }])} sx={{ textTransform: "none" }}>Add</Button>
+            <Box sx={{ mb: 0.5, mt: 2 }}>
+              <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Additional fee (optional — no GST, no discount)</Typography>
+              <Typography sx={{ fontSize: 12, color: "text.secondary" }}>Tick only what the client needs. Amounts are set in Service Master.</Typography>
             </Box>
-            <RowEditor rows={pass} onChange={setPass} disabled={!!selectedDiscount}
-              placeholders={["VFS Fees / Flight Ticket / Hotel Booking", "Amount"]} />
+            {ADDON_FIELDS.map(([key, label, field]) => {
+              const amount = Number(primaryRow?.[field] || 0);
+              return (
+                <FormControlLabel key={key} sx={{ display: "block", ml: 0 }}
+                  control={<Checkbox size="small" checked={!!addons[key]} disabled={!inv.serviceId || amount <= 0}
+                    onChange={(e) => setAddons((a) => ({ ...a, [key]: e.target.checked }))} />}
+                  label={`${label} — ${inv.serviceId ? (amount > 0 ? money(Math.round(amount * 100)) : "not set in Service Master") : "select a service first"}`} />
+              );
+            })}
+            {pass.filter((r) => r.d || r.a).map((r, i) => (
+              <Typography key={`pass-${i}`} sx={{ fontSize: 12, color: "text.secondary", ml: 4 }}>
+                {r.d || "Approved expense"} — {money(Math.round((parseFloat(r.a) || 0) * 100))} (from approved request)
+              </Typography>
+            ))}
           </Section>
 
           <Section n="3" title="Payment and totals">
@@ -732,7 +760,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
             calc.disc ? ["Discount", `− ${money(calc.disc)}`] : null,
             ["Invoice amount", money(calc.net)],
             [calc.inter ? `IGST (${calc.rate}%)` : `CGST + SGST (${calc.rate}%)`, money(calc.tax)],
-            calc.passT ? ["Pass-through (no GST)", money(calc.passT)] : null,
+            calc.passT ? ["Additional fee (no GST)", money(calc.passT)] : null,
             ["Grand total", money(calc.grand), true],
             ["Paid", money(calc.paid)],
           ].filter(Boolean).map(([l, v, strong]) => (
