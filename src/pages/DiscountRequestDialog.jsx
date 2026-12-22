@@ -17,12 +17,8 @@ const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractio
 const money = (paise) => inr((paise || 0) / 100);
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("vjc_invoice_auth")}` });
 
-// Additional fee: fixed management amounts (Service Master). No GST, no discount.
-const ADDON_FIELDS = [
-  ["insurance", "Insurance", "addon_insurance"],
-  ["vendor_visa", "Vendor/Visa fee", "addon_vendor_visa"],
-  ["dummy_tickets", "Dummy tickets", "addon_dummy_tickets"],
-];
+// Additional fee items for a service (any number, set by management in Service Master). No GST, no discount.
+const serviceAddons = (service) => (Array.isArray(service?.addons) ? service.addons : []);
 
 const F = ({ label, required, error, hint, children, full }) => (
   <Box sx={{ gridColumn: full ? "1 / -1" : "auto" }}>
@@ -69,7 +65,7 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
   const [preview, setPreview] = useState(null);
   const [pax, setPax] = useState([{ name: lead?.lead_name || "" }]);
   const [additionalServices, setAdditionalServices] = useState([]);
-  const [addons, setAddons] = useState({ insurance: false, vendor_visa: false, dummy_tickets: false });
+  const [addons, setAddons] = useState({});
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
 
@@ -95,7 +91,7 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
     setDiscountPct("0"); setDiscountAmount("0"); setReason(""); setValidity(24);
     setPax([{ name: lead?.lead_name || "" }]);
     setAdditionalServices([]);
-    setAddons({ insurance: false, vendor_visa: false, dummy_tickets: false });
+    setAddons({});
     setErrors({}); setMode("new"); setCid(""); setPreview(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -174,9 +170,9 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
   ), 0);
   const taxableAdditionalPaise = additionalPaise + serviceLinesTotalPaise;
   // Ticked Additional fee lines (no GST, no discount), amounts from Service Master.
-  const addonLines = ADDON_FIELDS
-    .filter(([key]) => addons[key])
-    .map(([key, label, field]) => ({ key, description: label, amount: Number(selService?.[field] || 0) }))
+  const addonLines = serviceAddons(selService)
+    .filter((a) => addons[String(a.id)])
+    .map((a) => ({ key: String(a.id), description: a.label, amount: Number(a.amount || 0) }))
     .filter((line) => line.amount > 0);
   const passThroughPaise = addonLines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0);
   const pricingMode = preview?.item?.price_mode || selService?.price_mode || "exclusive";
@@ -372,6 +368,7 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
                 <TextField select fullWidth size="small" value={itemId}
                   onChange={(e) => {
                     setItemId(e.target.value);
+                    setAddons({});
                     setDiscountPct("0");
                     setDiscountAmount("0");
                     setPreview(null);
@@ -508,13 +505,18 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
               <Typography sx={{ fontSize: 13, fontWeight: 700, mb: 0.5 }}>
                 Additional fee (optional — no GST, no discount)
               </Typography>
-              {ADDON_FIELDS.map(([key, label, field]) => {
-                const amount = Number(selService?.[field] || 0);
+              {!itemId && <Typography variant="body2" color="text.secondary">Select a service first.</Typography>}
+              {itemId && serviceAddons(selService).length === 0 && (
+                <Typography variant="body2" color="text.secondary">No Additional fee items are set for this service in Service Master.</Typography>
+              )}
+              {serviceAddons(selService).map((a) => {
+                const key = String(a.id);
+                const amount = Number(a.amount || 0);
                 return (
                   <FormControlLabel key={key} sx={{ display: "block", ml: 0 }}
-                    control={<Checkbox size="small" checked={!!addons[key]} disabled={!itemId || amount <= 0}
-                      onChange={(e) => setAddons((a) => ({ ...a, [key]: e.target.checked }))} />}
-                    label={`${label} — ${itemId ? (amount > 0 ? inr(amount) : "not set in Service Master") : "select a service first"}`} />
+                    control={<Checkbox size="small" checked={!!addons[key]} disabled={!itemId}
+                      onChange={(e) => setAddons((x) => ({ ...x, [key]: e.target.checked }))} />}
+                    label={`${a.label} — ${inr(amount)}`} />
                 );
               })}
             </Box>
