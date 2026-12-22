@@ -260,7 +260,8 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
   // ── Calculation (display only — server recomputes on save) ──
   // Ticked Additional fee lines for the chosen service (amounts from Service Master).
   const primaryRow = services.find((s) => String(s.id) === String(inv.serviceId));
-  const addonLines = ADDON_FIELDS
+  // When an approved discount request is used, its pass-through lines already hold the ticks.
+  const addonLines = selectedDiscount ? [] : ADDON_FIELDS
     .filter(([key]) => addons[key])
     .map(([key, label, field]) => ({ key, description: label, amount: Number(primaryRow?.[field] || 0) }))
     .filter((line) => line.amount > 0);
@@ -690,7 +691,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
               const amount = Number(primaryRow?.[field] || 0);
               return (
                 <FormControlLabel key={key} sx={{ display: "block", ml: 0 }}
-                  control={<Checkbox size="small" checked={!!addons[key]} disabled={!inv.serviceId || amount <= 0}
+                  control={<Checkbox size="small" checked={!!addons[key]} disabled={!!selectedDiscount || !inv.serviceId || amount <= 0}
                     onChange={(e) => setAddons((a) => ({ ...a, [key]: e.target.checked }))} />}
                   label={`${label} — ${inv.serviceId ? (amount > 0 ? money(Math.round(amount * 100)) : "not set in Service Master") : "select a service first"}`} />
               );
