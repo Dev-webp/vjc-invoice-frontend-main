@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import {
   Dialog, Box, Typography, TextField, MenuItem, Button,
-  IconButton, CircularProgress,
+  IconButton, CircularProgress, Checkbox, FormControlLabel,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 
@@ -16,6 +16,13 @@ const APPLICANT_TYPES = ["Main Applicant", "Spouse", "Child", "Dependent", "Pare
 const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const money = (paise) => inr((paise || 0) / 100);
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("vjc_invoice_auth")}` });
+
+// Additional fee: fixed management amounts (Service Master). No GST, no discount.
+const ADDON_FIELDS = [
+  ["insurance", "Insurance", "addon_insurance"],
+  ["vendor_visa", "Vendor/Visa fee", "addon_vendor_visa"],
+  ["dummy_tickets", "Dummy tickets", "addon_dummy_tickets"],
+];
 
 const F = ({ label, required, error, hint, children, full }) => (
   <Box sx={{ gridColumn: full ? "1 / -1" : "auto" }}>
@@ -62,7 +69,7 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
   const [preview, setPreview] = useState(null);
   const [pax, setPax] = useState([{ name: lead?.lead_name || "" }]);
   const [additionalServices, setAdditionalServices] = useState([]);
-  const [passThroughExpenses, setPassThroughExpenses] = useState([]);
+  const [addons, setAddons] = useState({ insurance: false, vendor_visa: false, dummy_tickets: false });
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
 
@@ -88,7 +95,7 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
     setDiscountPct("0"); setDiscountAmount("0"); setReason(""); setValidity(24);
     setPax([{ name: lead?.lead_name || "" }]);
     setAdditionalServices([]);
-    setPassThroughExpenses([]);
+    setAddons({ insurance: false, vendor_visa: false, dummy_tickets: false });
     setErrors({}); setMode("new"); setCid(""); setPreview(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -166,9 +173,12 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
     sum + Math.round((Number(line.amount) || 0) * 100)
   ), 0);
   const taxableAdditionalPaise = additionalPaise + serviceLinesTotalPaise;
-  const passThroughPaise = passThroughExpenses.reduce((sum, line) => (
-    sum + Math.round((Number(line.amount) || 0) * 100)
-  ), 0);
+  // Ticked Additional fee lines (no GST, no discount), amounts from Service Master.
+  const addonLines = ADDON_FIELDS
+    .filter(([key]) => addons[key])
+    .map(([key, label, field]) => ({ key, description: label, amount: Number(selService?.[field] || 0) }))
+    .filter((line) => line.amount > 0);
+  const passThroughPaise = addonLines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0);
   const pricingMode = preview?.item?.price_mode || selService?.price_mode || "exclusive";
   const rateBp = Number(preview?.item?.gst_rate_bp ?? selService?.gst_rate_bp ?? 1800);
   const coreBasePaise = Number(preview?.base_paise ?? Math.round(local.base * 100));
@@ -261,9 +271,8 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
           additional_services: additionalServices
             .filter((line) => line.description || line.amount)
             .map((line) => ({ description: line.description, amount: Number(line.amount || 0) })),
-          pass_through_expenses: passThroughExpenses
-            .filter((line) => line.description || line.amount)
-            .map((line) => ({ description: line.description, amount: Number(line.amount || 0) })),
+          pass_through_expenses: addonLines
+            .map((line) => ({ description: line.description, amount: line.amount })),
         }),
       });
       const d = await res.json();
@@ -496,26 +505,18 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
             </Box>
 
             <Box>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.8 }}>
-                <Typography sx={{ fontSize: 13, fontWeight: 700 }}>
-                  Pass-Through Expenses (VFS / Flight / Hotel / Insurance — No GST)
-                </Typography>
-                <Button size="small" onClick={() => setPassThroughExpenses((rows) => [...rows, { description: "", amount: "" }])}>
-                  + Add Expense
-                </Button>
-              </Box>
-              {passThroughExpenses.length === 0 && <Typography variant="caption" color="text.secondary">No rows yet.</Typography>}
-              {passThroughExpenses.map((line, index) => (
-                <Box key={index} sx={{ display: "grid", gridTemplateColumns: "1fr 150px 40px", gap: 1, mb: 1 }}>
-                  <TextField size="small" placeholder="VFS / Flight / Hotel / Insurance" value={line.description}
-                    onChange={(e) => setPassThroughExpenses((rows) => rows.map((row, i) => i === index ? { ...row, description: e.target.value } : row))} />
-                  <TextField size="small" type="number" placeholder="Amount" value={line.amount}
-                    onChange={(e) => setPassThroughExpenses((rows) => rows.map((row, i) => i === index ? { ...row, amount: e.target.value } : row))} />
-                  <IconButton size="small" onClick={() => setPassThroughExpenses((rows) => rows.filter((_, i) => i !== index))}>
-                    <CloseIcon fontSize="small" />
-                  </IconButton>
-                </Box>
-              ))}
+              <Typography sx={{ fontSize: 13, fontWeight: 700, mb: 0.5 }}>
+                Additional fee (optional — no GST, no discount)
+              </Typography>
+              {ADDON_FIELDS.map(([key, label, field]) => {
+                const amount = Number(selService?.[field] || 0);
+                return (
+                  <FormControlLabel key={key} sx={{ display: "block", ml: 0 }}
+                    control={<Checkbox size="small" checked={!!addons[key]} disabled={!itemId || amount <= 0}
+                      onChange={(e) => setAddons((a) => ({ ...a, [key]: e.target.checked }))} />}
+                    label={`${label} — ${itemId ? (amount > 0 ? inr(amount) : "not set in Service Master") : "select a service first"}`} />
+                );
+              })}
             </Box>
           </Section>
 
