@@ -40,6 +40,15 @@ const ADDON_FIELDS = [
   ["dummy_tickets", "Dummy tickets", "addon_dummy_tickets"],
 ];
 
+const ADDON_LABELS = ADDON_FIELDS.map(([, label]) => label);
+
+// Which Additional fee tick boxes an approved request already has.
+const addonsFromLines = (lines) => {
+  const list = Array.isArray(lines) ? lines : [];
+  const has = (label) => list.some((line) => line.description === label);
+  return { insurance: has("Insurance"), vendor_visa: has("Vendor/Visa fee"), dummy_tickets: has("Dummy tickets") };
+};
+
 const discountLines = (lines) => (Array.isArray(lines) ? lines : []).map((line) => ({
   d: line.description || "",
   a: (Number(line.amount_paise || 0) / 100).toFixed(2),
@@ -202,6 +211,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
           setPax(discountPax(preselected, lead?.lead_name || ""));
           setExtra(discountLines(preselected.additional_services));
           setPass(discountLines(preselected.pass_through_expenses));
+          setAddons(addonsFromLines(preselected.pass_through_expenses));
           setPreview(null);
           if (customer) { setMode("existing"); setCid(String(customer.id)); }
         }
@@ -237,6 +247,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
     setPax(discountPax(request, lead?.lead_name || ""));
     setExtra(discountLines(request.additional_services));
     setPass(discountLines(request.pass_through_expenses));
+    setAddons(addonsFromLines(request.pass_through_expenses));
     setPreview(null);
     if (customer) {
       setMode("existing");
@@ -261,11 +272,13 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
   // Ticked Additional fee lines for the chosen service (amounts from Service Master).
   const primaryRow = services.find((s) => String(s.id) === String(inv.serviceId));
   // When an approved discount request is used, its pass-through lines already hold the ticks.
-  const addonLines = selectedDiscount ? [] : ADDON_FIELDS
+  const addonLines = ADDON_FIELDS
     .filter(([key]) => addons[key])
     .map(([key, label, field]) => ({ key, description: label, amount: Number(primaryRow?.[field] || 0) }))
     .filter((line) => line.amount > 0);
   const addonPaise = addonLines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0);
+  // Pass-through lines from an approved request that are not Additional fee ticks (old free-text lines).
+  const freePass = pass.filter((r) => !ADDON_LABELS.includes(r.d));
 
   const calc = (() => {
     const fee = Math.round((parseFloat(inv.fee) || 0) * Number(primaryQuantity || 0) * 100);
@@ -275,7 +288,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
     }, 0);
     const otherChargesPaise = extra.reduce((s, r) => s + Math.round((parseFloat(r.a) || 0) * 100), 0);
     const exT = otherServicePaise + otherChargesPaise;
-    const passT = pass.reduce((s, r) => s + Math.round((parseFloat(r.a) || 0) * 100), 0) + addonPaise;
+    const passT = freePass.reduce((s, r) => s + Math.round((parseFloat(r.a) || 0) * 100), 0) + addonPaise;
     const gross = fee + exT;
     const disc = selectedDiscount
       ? Number(selectedDiscount.approved_paise ?? selectedDiscount.requested_paise)
@@ -409,7 +422,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
               };
             }),
             ...extra.filter((r) => r.d || r.a).map((r) => ({ description: r.d || "Additional Service", amount: Number(r.a || 0), taxable: true })),
-            ...pass.filter((r) => r.d || r.a).map((r) => ({ description: r.d || "Expense", amount: Number(r.a || 0), taxable: false })),
+            ...freePass.filter((r) => r.d || r.a).map((r) => ({ description: r.d || "Expense", amount: Number(r.a || 0), taxable: false })),
             ...addonLines.map((line) => ({ description: line.description, amount: line.amount, taxable: false })),
           ],
           pax: pax.filter((name) => name && name.trim()).map((name) => ({ name: name.trim() })),
@@ -691,12 +704,12 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
               const amount = Number(primaryRow?.[field] || 0);
               return (
                 <FormControlLabel key={key} sx={{ display: "block", ml: 0 }}
-                  control={<Checkbox size="small" checked={!!addons[key]} disabled={!!selectedDiscount || !inv.serviceId || amount <= 0}
+                  control={<Checkbox size="small" checked={!!addons[key]} disabled={!inv.serviceId || amount <= 0}
                     onChange={(e) => setAddons((a) => ({ ...a, [key]: e.target.checked }))} />}
                   label={`${label} — ${inv.serviceId ? (amount > 0 ? money(Math.round(amount * 100)) : "not set in Service Master") : "select a service first"}`} />
               );
             })}
-            {pass.filter((r) => r.d || r.a).map((r, i) => (
+            {freePass.filter((r) => r.d || r.a).map((r, i) => (
               <Typography key={`pass-${i}`} sx={{ fontSize: 12, color: "text.secondary", ml: 4 }}>
                 {r.d || "Approved expense"} — {money(Math.round((parseFloat(r.a) || 0) * 100))} (from approved request)
               </Typography>
