@@ -76,9 +76,7 @@ const [loading, setLoading] = useState(false);
     country: "",
     price: "",
     gst: "18",
-    addon_insurance: "0",
-    addon_vendor_visa: "0",
-    addon_dummy_tickets: "0",
+    addons: [],
     duration: "",
     documents: "",
     description: "",
@@ -139,9 +137,7 @@ const res = await axios.get(API_BASE, {
   gst_rate_bp: item.gst_rate_bp ?? (Math.round(Number(item.gst || 0) * 100)),
   sac: item.sac || null,
   effective_from: item.effective_from || null,
-  addon_insurance: Number(item.addon_insurance || 0),
-  addon_vendor_visa: Number(item.addon_vendor_visa || 0),
-  addon_dummy_tickets: Number(item.addon_dummy_tickets || 0),
+  addons: (item.addons || []).map((a) => ({ id: a.id, label: a.label, amount: Number(a.amount || 0) })),
   documents: item.documents,
   description: item.description,
   status: item.status,
@@ -270,25 +266,32 @@ const res = await axios.delete(`${API_BASE}/${id}`, authHeader());
       )}
 
       
-      <Typography variant="subtitle2" sx={{ mt: 2 }}>
-        Additional fee (optional, no GST, no discount)
-      </Typography>
-      <Grid container spacing={2}>
-        {[
-          ["addon_insurance", "Insurance (₹)"],
-          ["addon_vendor_visa", "Vendor/Visa fee (₹)"],
-          ["addon_dummy_tickets", "Dummy tickets (₹)"],
-        ].map(([key, label]) => (
-          <Grid item xs={4} key={key}>
-            <TextField
-              fullWidth margin="normal" label={label}
-              value={formData[key] ?? "0"}
-              error={!!errors[key]} helperText={errors[key]}
-              onChange={(e) => setFormData({ ...formData, [key]: e.target.value })}
-            />
+      <Box sx={{ mt: 2 }}>
+        <Typography variant="subtitle2">Additional fee items (optional, no GST, no discount)</Typography>
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+          Add any extra charges for this service, such as Insurance, Vendor/Visa fee or Dummy tickets. The consultant can tick them on each invoice.
+        </Typography>
+        {(formData.addons || []).map((row, index) => (
+          <Grid container spacing={1} key={row.id || `new-${index}`} alignItems="center">
+            <Grid item xs={7}>
+              <TextField fullWidth size="small" label="Name" value={row.label ?? ""}
+                onChange={(e) => setFormData({ ...formData, addons: formData.addons.map((r, i) => i === index ? { ...r, label: e.target.value } : r) })} />
+            </Grid>
+            <Grid item xs={4}>
+              <TextField fullWidth size="small" label="Amount (₹)" value={row.amount ?? ""}
+                onChange={(e) => setFormData({ ...formData, addons: formData.addons.map((r, i) => i === index ? { ...r, amount: e.target.value } : r) })} />
+            </Grid>
+            <Grid item xs={1}>
+              <Button size="small" color="error" onClick={() => setFormData({ ...formData, addons: formData.addons.filter((_, i) => i !== index) })}>✕</Button>
+            </Grid>
           </Grid>
         ))}
-      </Grid>
+        <Button size="small" sx={{ mt: 1 }}
+          onClick={() => setFormData({ ...formData, addons: [...(formData.addons || []), { label: "", amount: "0" }] })}>
+          + Add item
+        </Button>
+        {errors.addons && <Typography variant="caption" color="error" display="block">{errors.addons}</Typography>}
+      </Box>
 
       <TextField
         fullWidth multiline rows={2} margin="normal" label="Required Documents"

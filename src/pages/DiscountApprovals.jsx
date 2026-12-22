@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions,
   DialogContent, DialogTitle, Divider, Paper, Table, TableBody, TableCell,
-  TableContainer, TableHead, TableRow, TextField, Typography,
+  TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from "@mui/material";
 
 const API = import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api";
@@ -225,6 +225,17 @@ export default function DiscountApprovals({ onViewDiscountReports }) {
 
   if (loading) return <CircularProgress />;
 
+  // Plain-language "what do I do next" for each request.
+  const nextStepText = (row) => {
+    const invoiced = row.used_at || row.used_invoice_id || row.invoice_id;
+    if (row.status === "Pending") return "Approve or reject this request";
+    if (row.status === "Rejected") return "Closed — rejected";
+    if (row.status === "Approved" && invoiced) return "Invoice created";
+    if (row.status === "Approved" && row.display_status === "Expired") return "Expired — client needs a new request";
+    if (row.status === "Approved") return "Click Create Invoice to make the sale";
+    return "—";
+  };
+
   const statusColor = (status) => ({
     Pending: "warning", Approved: "success", Used: "info",
     Rejected: "error", Expired: "default",
@@ -251,6 +262,10 @@ export default function DiscountApprovals({ onViewDiscountReports }) {
           )}
         </Box>
       </Box>
+      <Alert severity="info" sx={{ mb: 2 }}>
+        <b>How it works:</b> 1) Approve or reject each request. 2) After approval, click <b>Create Invoice</b> to make the sale with that discount.
+        Approved discounts expire after their validity time. Use <b>View Details</b> to see the full breakdown before deciding.
+      </Alert>
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError("")}>{error}</Alert>}
       {success && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSuccess("")}>{success}</Alert>}
       <TableContainer component={Paper}>
@@ -262,7 +277,8 @@ export default function DiscountApprovals({ onViewDiscountReports }) {
               <TableCell><b>Requested</b></TableCell>
               <TableCell><b>Approved / Code</b></TableCell>
               <TableCell><b>Status</b></TableCell>
-              <TableCell><b>Validity</b></TableCell>
+              <TableCell><b>Valid until</b></TableCell>
+              <TableCell><b>Next step</b></TableCell>
               <TableCell><b>Actions</b></TableCell>
             </TableRow>
           </TableHead>
@@ -280,6 +296,7 @@ export default function DiscountApprovals({ onViewDiscountReports }) {
                 </TableCell>
                 <TableCell><Chip size="small" label={row.display_status || row.status} color={statusColor(row.display_status || row.status)} /></TableCell>
                 <TableCell>{row.expires_at ? new Date(row.expires_at).toLocaleString("en-IN") : `${row.validity_hours} hours`}</TableCell>
+                <TableCell><Typography variant="body2">{nextStepText(row)}</Typography></TableCell>
                 <TableCell>
                   <Button size="small" variant="text" sx={{ mr: 1 }}
                     disabled={detailsLoading}
@@ -294,18 +311,22 @@ export default function DiscountApprovals({ onViewDiscountReports }) {
                   )}
                   {isChairman && row.status === "Approved" && row.display_status !== "Expired"
                     && !row.used_at && !row.used_invoice_id && !row.invoice_id && (
-                    <Button size="small" variant="contained" color="primary"
-                      disabled={creatingInvoiceId === row.id}
-                      onClick={() => createInvoice(row)}>
-                      {creatingInvoiceId === row.id ? <CircularProgress size={16} color="inherit" /> : "Create Invoice"}
-                    </Button>
+                    <Tooltip title="Creates the invoice using this approved discount, the approved service and any Additional fee items chosen in the request.">
+                      <span>
+                        <Button size="small" variant="contained" color="primary"
+                          disabled={creatingInvoiceId === row.id}
+                          onClick={() => createInvoice(row)}>
+                          {creatingInvoiceId === row.id ? <CircularProgress size={16} color="inherit" /> : "Create Invoice"}
+                        </Button>
+                      </span>
+                    </Tooltip>
                   )}
                   {row.invoice_number && <Typography variant="caption" display="block">Invoice {row.invoice_number}</Typography>}
                 </TableCell>
               </TableRow>
             ))}
             {!rows.length && (
-              <TableRow><TableCell colSpan={7} align="center" sx={{ py: 4 }}>No discount requests.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={8} align="center" sx={{ py: 4 }}>No discount requests.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>
