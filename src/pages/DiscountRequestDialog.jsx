@@ -7,8 +7,6 @@ import CloseIcon from "@mui/icons-material/Close";
 
 const API = import.meta.env.VITE_API_URL || import.meta.env.VITE_INVOICE_API_URL || "https://invoice.vjcoverseas.com/api";
 const TEAL = "#0f9b8e";
-const PANEL = "#f5f9ff";
-const PANELB = "#90caf9";
 
 const STATES = "Andhra Pradesh,Assam,Bihar,Chhattisgarh,Delhi,Goa,Gujarat,Haryana,Himachal Pradesh,Jharkhand,Karnataka,Kerala,Madhya Pradesh,Maharashtra,Odisha,Punjab,Rajasthan,Tamil Nadu,Telangana,Uttar Pradesh,Uttarakhand,West Bengal".split(",");
 const VALIDITIES = [6, 12, 24, 48, 72];
@@ -26,7 +24,7 @@ const ADDON_FIELDS = [
 
 const F = ({ label, required, error, hint, children, full }) => (
   <Box sx={{ gridColumn: full ? "1 / -1" : "auto" }}>
-    <Typography sx={{ fontSize: 12, fontWeight: 600, color: "#555", mb: 0.4 }}>
+    <Typography sx={{ fontSize: 13, fontWeight: 600, color: "#374151", mb: 0.5 }}>
       {label}{required && <span style={{ color: "#d32f2f" }}> *</span>}
     </Typography>
     {children}
@@ -35,18 +33,24 @@ const F = ({ label, required, error, hint, children, full }) => (
   </Box>
 );
 
-const Section = ({ n, title, children }) => (
-  <Box sx={{ mb: 3 }}>
-    <Typography sx={{ fontSize: 15, fontWeight: 700, color: "#1565c0", mb: 1.5 }}>{n} · {title}</Typography>
+const CARD = { bgcolor: "#fff", border: "1px solid #e3e8ef", borderRadius: 2, p: 2.5, mb: 2 };
+const SOFT = { bgcolor: "#f7f9fc", border: "1px solid #e3e8ef", borderRadius: 2, p: 2 };
+
+const Card = ({ n, title, hint, children }) => (
+  <Box sx={CARD}>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1.2, mb: hint ? 0.5 : 2 }}>
+      <Box sx={{ width: 26, height: 26, borderRadius: "50%", bgcolor: TEAL, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 700, flexShrink: 0 }}>{n}</Box>
+      <Typography sx={{ fontSize: 16, fontWeight: 700, color: "#1f2937" }}>{title}</Typography>
+    </Box>
+    {hint && <Typography variant="body2" color="text.secondary" sx={{ mb: 2, ml: 4.4 }}>{hint}</Typography>}
     {children}
   </Box>
 );
 
-const Panel = ({ title, sub, children }) => (
-  <Box sx={{ border: `1px solid ${PANELB}`, borderRadius: 2, p: 2, bgcolor: PANEL, mb: 2 }}>
-    {title && <Typography sx={{ fontSize: 13, fontWeight: 700, color: "#1565c0", mb: 0.3 }}>{title}</Typography>}
-    {sub && <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>{sub}</Typography>}
-    {children}
+const Stat = ({ label, value }) => (
+  <Box>
+    <Typography variant="caption" color="text.secondary" display="block">{label}</Typography>
+    <Typography sx={{ fontSize: 15, fontWeight: 600, color: "#1f2937" }}>{value}</Typography>
   </Box>
 );
 
@@ -287,86 +291,111 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
     }
   };
 
+  // Still-needed checklist shown in the summary panel (mirrors validate()).
+  const missing = [];
+  if (mode === "existing" && !activeCustomer) missing.push("Choose a client");
+  if (mode === "new") {
+    if (!cust.name?.trim()) missing.push("Client name");
+    if (!cust.service) missing.push("Client service type");
+    if (!cust.phone?.trim()) missing.push("Phone");
+    if (cust.type === "Business" && !cust.gstin?.trim()) missing.push("GST number (business)");
+    if (!cust.state) missing.push("State");
+  }
+  if (!itemId) missing.push("Primary service");
+  if (!(parseFloat(discountPct || 0) > 0 || parseFloat(discountAmount || 0) > 0)) missing.push("Discount");
+  if (!reason?.trim()) missing.push("Reason for discount");
+
+  const clientName = mode === "existing" ? (activeCustomer?.name || "—") : (cust.name || "Not set");
+  const lockedClient = mode === "existing";
+
   return (
     <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth
-      PaperProps={{ sx: { borderRadius: 3, maxHeight: "92vh" } }}>
-      <Box sx={{ bgcolor: TEAL, color: "#fff", px: 3, py: 1.5, display: "flex", justifyContent: "space-between", alignItems: "center", borderRadius: "12px 12px 0 0" }}>
-        <Typography sx={{ fontSize: 18, fontWeight: 700 }}>Request Discount Approval</Typography>
-        <IconButton onClick={onClose} sx={{ color: "#fff" }}><CloseIcon /></IconButton>
+      PaperProps={{ sx: { borderRadius: 3, maxHeight: "94vh", bgcolor: "#f4f6fa" } }}>
+      {/* Header */}
+      <Box sx={{ bgcolor: "#fff", px: 3, py: 2, display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid #e3e8ef" }}>
+        <Box>
+          <Typography sx={{ fontSize: 20, fontWeight: 700, color: "#1f2937" }}>Request discount approval</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Lead: {lead?.lead_name || "—"} · Fill the 4 steps below, then send for approval.
+          </Typography>
+        </Box>
+        <IconButton onClick={onClose} aria-label="Close"><CloseIcon /></IconButton>
       </Box>
 
-      <Box sx={{ display: "flex", gap: 2.5, p: 3, overflowY: "auto" }}>
+      <Box sx={{ display: "flex", gap: 2.5, p: 3, overflowY: "auto", alignItems: "flex-start" }}>
+        {/* Left: the four steps */}
         <Box sx={{ flex: 1, minWidth: 0 }}>
-
-          <Section n="1" title="Client and customer details">
-            <F label="Client Name" required error={errors.cid}>
+          <Card n="1" title="Client" hint="Pick an existing client, or enter a new one. Existing clients are locked.">
+            <F label="Client" required error={errors.cid}>
               <TextField select fullWidth size="small" value={mode === "existing" ? cid : "__new"}
                 onChange={(e) => {
                   if (e.target.value === "__new") { setMode("new"); setCid(""); }
                   else { setMode("existing"); setCid(e.target.value); }
                 }}
                 SelectProps={{ displayEmpty: true }}>
-                <MenuItem value="__new">＋ New customer</MenuItem>
+                <MenuItem value="__new">＋ New client</MenuItem>
                 {customers.map((c) => (
                   <MenuItem key={c.id} value={c.id}>{c.customer_id} · {c.name}</MenuItem>
                 ))}
               </TextField>
             </F>
-
-            <Panel title="Customer Details — required before discount approval"
-              sub={mode === "existing" ? "This customer is already saved, so the details are locked." : undefined}>
-              <Box sx={grid}>
-                <F label="Customer Type">
-                  <TextField select fullWidth size="small" value={cust.type} onChange={setC("type")} disabled={mode === "existing"}>
-                    <MenuItem value="Individual">Individual</MenuItem>
-                    <MenuItem value="Business">Business</MenuItem>
-                  </TextField>
-                </F>
-                <F label="Status">
-                  <TextField select fullWidth size="small" value={cust.status} onChange={setC("status")} disabled={mode === "existing"}>
-                    <MenuItem value="Active">Active</MenuItem>
-                    <MenuItem value="Inactive">Inactive</MenuItem>
-                  </TextField>
-                </F>
-                <F label="Customer Name" required error={errors.cName}>
-                  <TextField fullWidth size="small" value={cust.name} onChange={setC("name")} disabled={mode === "existing"} />
-                </F>
-                <F label="Service Type" required error={errors.cService}>
-                  <TextField select fullWidth size="small" value={cust.service} onChange={setC("service")} disabled={mode === "existing"}
-                    SelectProps={{ displayEmpty: true }}>
-                    <MenuItem value="" disabled><em>Select service</em></MenuItem>
-                    {services.map((s) => <MenuItem key={s.id} value={s.service_name}>{s.service_name}</MenuItem>)}
-                  </TextField>
-                </F>
-                <F label="Phone" required error={errors.cPhone}>
-                  <TextField fullWidth size="small" value={cust.phone} onChange={setC("phone")} disabled={mode === "existing"} placeholder="10-digit mobile" />
-                </F>
-                <F label="Email">
-                  <TextField fullWidth size="small" value={cust.email} onChange={setC("email")} disabled={mode === "existing"} />
-                </F>
-                <F label="GST Number" required={cust.type === "Business"} error={errors.cGstin}
-                  hint={cust.type === "Business" ? "Mandatory for Business customers" : "Optional for Individual customers"}>
-                  <TextField fullWidth size="small" value={cust.gstin} onChange={setC("gstin")} disabled={mode === "existing"} />
-                </F>
-                <F label="City">
-                  <TextField fullWidth size="small" value={cust.city} onChange={setC("city")} disabled={mode === "existing"} />
-                </F>
-                <F label="Address" full>
-                  <TextField fullWidth size="small" value={cust.address} onChange={setC("address")} disabled={mode === "existing"} />
-                </F>
-                <F label="State" required error={errors.cState}>
-                  <TextField select fullWidth size="small" value={cust.state} onChange={setC("state")} disabled={mode === "existing"}
-                    SelectProps={{ displayEmpty: true }}>
-                    <MenuItem value="" disabled><em>Select</em></MenuItem>
-                    {STATES.map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
-                  </TextField>
-                </F>
+            {lockedClient && (
+              <Box sx={{ ...SOFT, mt: 2, display: "flex", alignItems: "center", gap: 1 }}>
+                <Typography variant="body2" color="text.secondary">
+                  Saved client. Details below are read-only.
+                </Typography>
               </Box>
-            </Panel>
-          </Section>
+            )}
+            <Box sx={{ ...grid, mt: 2 }}>
+              <F label="Client type">
+                <TextField select fullWidth size="small" value={cust.type} onChange={setC("type")} disabled={lockedClient}>
+                  <MenuItem value="Individual">Individual</MenuItem>
+                  <MenuItem value="Business">Business</MenuItem>
+                </TextField>
+              </F>
+              <F label="Status">
+                <TextField select fullWidth size="small" value={cust.status} onChange={setC("status")} disabled={lockedClient}>
+                  <MenuItem value="Active">Active</MenuItem>
+                  <MenuItem value="Inactive">Inactive</MenuItem>
+                </TextField>
+              </F>
+              <F label="Client name" required error={errors.cName}>
+                <TextField fullWidth size="small" value={cust.name} onChange={setC("name")} disabled={lockedClient} />
+              </F>
+              <F label="Service type (interest)" required error={errors.cService}>
+                <TextField select fullWidth size="small" value={cust.service} onChange={setC("service")} disabled={lockedClient}
+                  SelectProps={{ displayEmpty: true }}>
+                  <MenuItem value="" disabled><em>Select service</em></MenuItem>
+                  {services.map((s) => <MenuItem key={s.id} value={s.service_name}>{s.service_name}</MenuItem>)}
+                </TextField>
+              </F>
+              <F label="Phone" required error={errors.cPhone}>
+                <TextField fullWidth size="small" value={cust.phone} onChange={setC("phone")} disabled={lockedClient} placeholder="10-digit mobile" />
+              </F>
+              <F label="Email">
+                <TextField fullWidth size="small" value={cust.email} onChange={setC("email")} disabled={lockedClient} />
+              </F>
+              <F label="GST number" required={cust.type === "Business"} error={errors.cGstin}
+                hint={cust.type === "Business" ? "Required for business clients" : "Optional for individuals"}>
+                <TextField fullWidth size="small" value={cust.gstin} onChange={setC("gstin")} disabled={lockedClient} />
+              </F>
+              <F label="City">
+                <TextField fullWidth size="small" value={cust.city} onChange={setC("city")} disabled={lockedClient} />
+              </F>
+              <F label="Address" full>
+                <TextField fullWidth size="small" value={cust.address} onChange={setC("address")} disabled={lockedClient} />
+              </F>
+              <F label="State" required error={errors.cState}>
+                <TextField select fullWidth size="small" value={cust.state} onChange={setC("state")} disabled={lockedClient}
+                  SelectProps={{ displayEmpty: true }}>
+                  <MenuItem value="" disabled><em>Select state</em></MenuItem>
+                  {STATES.map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
+                </TextField>
+              </F>
+            </Box>
+          </Card>
 
-          <Section n="2" title="Discount request">
-            <Panel title="Services for applicants" sub="The requested discount applies only to the primary service. Other selected services are included at their full catalog price.">
+          <Card n="2" title="Service and discount" hint="The discount applies only to the primary service. Other services are added at full catalog price.">
             <Box sx={grid}>
               <F label="Primary service" required error={errors.itemId}>
                 <TextField select fullWidth size="small" value={itemId}
@@ -389,7 +418,7 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
                   {APPLICANT_TYPES.map((type) => <MenuItem key={type} value={type}>{type}</MenuItem>)}
                 </TextField>
               </F>
-              <F label="Applicants (Qty)">
+              <F label="Applicants (quantity)">
                 <TextField fullWidth size="small" type="number" value={primaryQuantity}
                   onChange={(e) => {
                     const quantity = Number(e.target.value);
@@ -401,50 +430,54 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
                   }}
                   inputProps={{ min: 1, max: 100, step: 1 }} />
               </F>
-              <F label="Unit fee">
-                <TextField fullWidth size="small" value={selService?.price ? inr(selService.price) : "—"} disabled />
-              </F>
-              <F label="Primary service total">
-                <TextField fullWidth size="small" value={primaryFee ? inr(primaryFee) : "—"} disabled />
+              <F label="Discount validity" required>
+                <TextField select fullWidth size="small" value={validity} onChange={(e) => setValidity(e.target.value)}>
+                  {VALIDITIES.map((h) => <MenuItem key={h} value={h}>{h} hours after approval</MenuItem>)}
+                </TextField>
               </F>
               <F label="Discount (%)" required error={errors.disc}>
                 <TextField fullWidth size="small" type="number" value={discountPct}
                   onChange={(e) => updateDiscountPercent(e.target.value)}
                   placeholder="0" inputProps={{ min: 0, max: 100, step: 0.5 }} />
               </F>
-              <F label="Discount Amount (₹)" required error={errors.disc}>
+              <F label="Discount amount (₹)" required error={errors.disc}>
                 <TextField fullWidth size="small" type="number" value={discountAmount}
                   onChange={(e) => updateDiscountAmount(e.target.value)}
                   placeholder="0" inputProps={{ min: 0, step: 0.01 }} />
-              </F>
-              <F label="Discount Validity" required>
-                <TextField select fullWidth size="small" value={validity} onChange={(e) => setValidity(e.target.value)}>
-                  {VALIDITIES.map((h) => <MenuItem key={h} value={h}>{h} hours</MenuItem>)}
-                </TextField>
               </F>
               <F label="Reason for discount" required error={errors.reason} full>
                 <TextField fullWidth size="small" multiline minRows={2} value={reason} onChange={(e) => setReason(e.target.value)}
                   placeholder="Why is this discount being requested?" />
               </F>
             </Box>
-            <Box sx={{ mt: 2 }}>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.8 }}>
-                <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Additional service lines</Typography>
+
+            <Box sx={{ ...SOFT, mt: 2.5, display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 2 }}>
+              <Stat label="Unit fee" value={selService?.price ? inr(selService.price) : "—"} />
+              <Stat label="Primary total" value={primaryFee ? inr(primaryFee) : "—"} />
+              <Stat label="Discount applied" value={preview ? `− ${preview.discount}` : `− ${inr(local.disc)}`} />
+            </Box>
+
+            <Box sx={{ mt: 2.5 }}>
+              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+                <Typography sx={{ fontSize: 14, fontWeight: 700, color: "#1f2937" }}>Other services (optional)</Typography>
                 <Button size="small" onClick={() => setOtherServiceLines((rows) => [
                   ...rows, { itemId: "", applicantType: "Spouse", quantity: 1 },
-                ])}>+ Add Another Service</Button>
+                ])}>+ Add service</Button>
               </Box>
+              {otherServiceLines.length === 0 && (
+                <Typography variant="body2" color="text.secondary">No other services added.</Typography>
+              )}
               {otherServiceLines.map((line, index) => {
                 const service = services.find((row) => String(row.id) === String(line.itemId));
                 const amount = Number(service?.price || 0) * Number(line.quantity || 0);
                 return (
-                  <Box key={index} sx={{ display: "grid", gridTemplateColumns: "minmax(160px, 2fr) minmax(120px, 1fr) 100px 120px 120px 40px", gap: 1, mb: 1, alignItems: "center" }}>
+                  <Box key={index} sx={{ display: "grid", gridTemplateColumns: "minmax(160px, 2fr) minmax(120px, 1fr) 90px 110px 110px 36px", gap: 1, mb: 1, alignItems: "center" }}>
                     <TextField select size="small" label="Service" value={line.itemId}
                       onChange={(e) => setOtherServiceLines((rows) => rows.map((row, i) => i === index ? { ...row, itemId: e.target.value } : row))}>
                       <MenuItem value=""><em>Select a service</em></MenuItem>
                       {services.map((row) => <MenuItem key={row.id} value={row.id}>{row.service_name}</MenuItem>)}
                     </TextField>
-                    <TextField select size="small" label="Applicant type" value={line.applicantType}
+                    <TextField select size="small" label="Applicant" value={line.applicantType}
                       onChange={(e) => setOtherServiceLines((rows) => rows.map((row, i) => i === index ? { ...row, applicantType: e.target.value } : row))}>
                       {APPLICANT_TYPES.map((type) => <MenuItem key={type} value={type}>{type}</MenuItem>)}
                     </TextField>
@@ -462,42 +495,40 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
               })}
               {errors.serviceLines && <Typography variant="caption" color="error">{errors.serviceLines}</Typography>}
             </Box>
-            </Panel>
+          </Card>
 
-          </Section>
-
-          <Section n="3" title="Travelers and invoice charges">
-            <Box sx={{ mb: 2 }}>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.8 }}>
-                <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Travelers (Pax)</Typography>
-                <Button size="small" onClick={() => setPax((rows) => [...rows, { name: "" }])}>+ Add Traveler</Button>
+          <Card n="3" title="Travelers and extra charges" hint="Travelers appear on the request. Extras are optional.">
+            <Box sx={{ mb: 2.5 }}>
+              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+                <Typography sx={{ fontSize: 14, fontWeight: 700, color: "#1f2937" }}>Travelers</Typography>
+                <Button size="small" onClick={() => setPax((rows) => [...rows, { name: "" }])}>+ Add traveler</Button>
               </Box>
               {pax.map((traveler, index) => (
-                <Box key={index} sx={{ display: "grid", gridTemplateColumns: "1fr 40px", gap: 1, mb: 1 }}>
+                <Box key={index} sx={{ display: "grid", gridTemplateColumns: "1fr 36px", gap: 1, mb: 1 }}>
                   <TextField size="small" placeholder={`Traveler ${index + 1} name`} value={traveler.name}
                     onChange={(e) => setPax((rows) => rows.map((row, i) => i === index ? { ...row, name: e.target.value } : row))} />
-                  <IconButton size="small" onClick={() => setPax((rows) => rows.filter((_, i) => i !== index))}>
+                  <IconButton size="small" aria-label="Remove traveler" onClick={() => setPax((rows) => rows.filter((_, i) => i !== index))}>
                     <CloseIcon fontSize="small" />
                   </IconButton>
                 </Box>
               ))}
             </Box>
 
-            <Box sx={{ mb: 2 }}>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.8 }}>
-                <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Additional Services (taxable)</Typography>
+            <Box sx={{ mb: 2.5 }}>
+              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+                <Typography sx={{ fontSize: 14, fontWeight: 700, color: "#1f2937" }}>Other taxable charges (GST applies)</Typography>
                 <Button size="small" onClick={() => setAdditionalServices((rows) => [...rows, { description: "", amount: "" }])}>
-                  + Add Service
+                  + Add charge
                 </Button>
               </Box>
-              {additionalServices.length === 0 && <Typography variant="caption" color="text.secondary">No rows yet.</Typography>}
+              {additionalServices.length === 0 && <Typography variant="body2" color="text.secondary">None added.</Typography>}
               {additionalServices.map((line, index) => (
-                <Box key={index} sx={{ display: "grid", gridTemplateColumns: "1fr 150px 40px", gap: 1, mb: 1 }}>
-                  <TextField size="small" placeholder="Service description" value={line.description}
+                <Box key={index} sx={{ display: "grid", gridTemplateColumns: "1fr 150px 36px", gap: 1, mb: 1 }}>
+                  <TextField size="small" placeholder="Description" value={line.description}
                     onChange={(e) => setAdditionalServices((rows) => rows.map((row, i) => i === index ? { ...row, description: e.target.value } : row))} />
-                  <TextField size="small" type="number" placeholder="Amount" value={line.amount}
+                  <TextField size="small" type="number" placeholder="Amount (₹)" value={line.amount}
                     onChange={(e) => setAdditionalServices((rows) => rows.map((row, i) => i === index ? { ...row, amount: e.target.value } : row))} />
-                  <IconButton size="small" onClick={() => setAdditionalServices((rows) => rows.filter((_, i) => i !== index))}>
+                  <IconButton size="small" aria-label="Remove charge" onClick={() => setAdditionalServices((rows) => rows.filter((_, i) => i !== index))}>
                     <CloseIcon fontSize="small" />
                   </IconButton>
                 </Box>
@@ -505,82 +536,87 @@ export default function DiscountRequestDialog({ open, onClose, lead, onSuccess }
             </Box>
 
             <Box>
-              <Typography sx={{ fontSize: 13, fontWeight: 700, mb: 0.5 }}>
-                Additional fee (optional — no GST, no discount)
+              <Typography sx={{ fontSize: 14, fontWeight: 700, color: "#1f2937", mb: 0.3 }}>Additional fee</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                Tick only what this client needs. Added at the end with no GST and no discount.
               </Typography>
-              {ADDON_FIELDS.map(([key, label, field]) => {
-                const amount = Number(selService?.[field] || 0);
-                return (
-                  <FormControlLabel key={key} sx={{ display: "block", ml: 0 }}
-                    control={<Checkbox size="small" checked={!!addons[key]} disabled={!itemId || amount <= 0}
-                      onChange={(e) => setAddons((a) => ({ ...a, [key]: e.target.checked }))} />}
-                    label={`${label} — ${itemId ? (amount > 0 ? inr(amount) : "not set in Service Master") : "select a service first"}`} />
-                );
-              })}
+              <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 1.5 }}>
+                {ADDON_FIELDS.map(([key, label, field]) => {
+                  const amount = Number(selService?.[field] || 0);
+                  const disabled = !itemId || amount <= 0;
+                  return (
+                    <Box key={key} sx={{
+                      border: "1px solid", borderColor: addons[key] ? TEAL : "#e3e8ef", borderRadius: 2, p: 1.5,
+                      bgcolor: addons[key] ? "#eefaf8" : "#fff", opacity: disabled ? 0.6 : 1,
+                    }}>
+                      <FormControlLabel sx={{ m: 0, width: "100%" }}
+                        control={<Checkbox size="small" checked={!!addons[key]} disabled={disabled}
+                          onChange={(e) => setAddons((a) => ({ ...a, [key]: e.target.checked }))} />}
+                        label={<Typography sx={{ fontSize: 14, fontWeight: 600 }}>{label}</Typography>} />
+                      <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
+                        {!itemId ? "Select a service first" : amount > 0 ? inr(amount) : "Not set in Service Master"}
+                      </Typography>
+                    </Box>
+                  );
+                })}
+              </Box>
             </Box>
-          </Section>
+          </Card>
 
-          <Section n="4" title="Amount after discount">
-            <Box sx={grid}>
-              <F label="Standard Fee"><TextField fullWidth size="small" value={preview ? preview.fee : inr(local.fee)} disabled /></F>
-              <F label={`Discount Amount (${local.pct}%)`}><TextField fullWidth size="small" value={preview ? `− ${preview.discount}` : `− ${inr(local.disc)}`} disabled /></F>
-              <F label="Taxable Value"><TextField fullWidth size="small" value={money(invoiceBasePaise)} disabled /></F>
-              <F label="GST Rate"><TextField fullWidth size="small" value={preview ? `${preview.item.gst_rate_bp / 100}%` : `${local.rate}%`} disabled /></F>
-              <F label="GST Amount"><TextField fullWidth size="small" value={money(invoiceGstPaise)} disabled /></F>
-              <F label="Additional catalog services"><TextField fullWidth size="small" value={money(serviceLinesTotalPaise)} disabled /></F>
-              <F label="Other taxable services"><TextField fullWidth size="small" value={money(additionalPaise)} disabled /></F>
-              <F label="Pass-Through (No GST)"><TextField fullWidth size="small" value={money(passThroughPaise)} disabled /></F>
-              <F label="Grand Total"><TextField fullWidth size="small" value={money(invoicePayablePaise)} disabled /></F>
-              <F label="Paid Amount"><TextField fullWidth size="small" value="₹0" disabled /></F>
-              <F label="Balance Amount"><TextField fullWidth size="small" value={money(invoicePayablePaise)} disabled /></F>
+          <Card n="4" title="Price breakdown" hint={`${local.mode === "inclusive" ? "GST included in fee" : "GST added on top"} at ${preview ? preview.item.gst_rate_bp / 100 : local.rate}%. Discount applies to the primary service only.`}>
+            <Box sx={{ ...grid, gap: "10px 16px" }}>
+              <Stat label="Standard fee" value={preview ? preview.fee : inr(local.fee)} />
+              <Stat label={`Discount (${local.pct}%)`} value={preview ? `− ${preview.discount}` : `− ${inr(local.disc)}`} />
+              <Stat label="Taxable value" value={money(invoiceBasePaise)} />
+              <Stat label="GST amount" value={money(invoiceGstPaise)} />
+              <Stat label="Other services (catalog)" value={money(serviceLinesTotalPaise)} />
+              <Stat label="Other taxable charges" value={money(additionalPaise)} />
+              <Stat label="Additional fee (no GST)" value={money(passThroughPaise)} />
+              <Stat label="Paid so far" value="₹0" />
             </Box>
-            <Panel>
-              <Typography variant="body2" color="text.secondary">
-                Pricing mode: {local.mode === "inclusive" ? "GST Inclusive (tax included in fee)" : "GST Exclusive (tax added on top)"}.
-                GST is applied at the primary service rate across all selected services. The discount applies only to the primary service; taxable add-ons and no-GST pass-through expenses are added separately.
-              </Typography>
-            </Panel>
-          </Section>
+          </Card>
         </Box>
 
-        {/* Right: live preview summary */}
-        <Box sx={{
-          width: 300, flexShrink: 0, position: "sticky", top: 8,
-          border: `1px solid ${PANELB}`, borderRadius: 2, p: 2, bgcolor: PANEL,
-        }}>
-          <Typography sx={{ fontSize: 15, fontWeight: 700, color: "#1565c0", mb: 1 }}>Discount preview</Typography>
-          {[
-            ["Lead", lead?.lead_name || "—"],
-            ["Customer", activeCustomer?.name || cust.name || "Not set"],
-            ["Service", selService?.service_name || "Not set"],
-            ["Primary service total", inr(primaryFee)],
-            ["All service lines", money(primaryFee * 100 + serviceLinesTotalPaise)],
-            ["Discount (" + (discountPct || 0) + "%)", preview ? `− ${preview.discount}` : `− ${inr(local.disc)}`],
-            ["Travelers", `${pax.filter((traveler) => traveler.name.trim()).length}`],
-            ["Additional taxable services", money(additionalPaise)],
-            ["Pass-through (no GST)", money(passThroughPaise)],
-            ["Net base", money(invoiceBasePaise)],
-            [pricingMode === "inclusive" ? "GST (incl.)" : `GST (${local.rate}%)`, money(invoiceGstPaise)],
-            ["Customer pays", money(invoicePayablePaise), true],
-            ["Validity after approval", `${validity} hours`],
-          ].map(([l, v, strong]) => (
-            <Box key={l} sx={{ display: "flex", justifyContent: "space-between", py: 0.4, borderBottom: `1px dashed ${PANELB}` }}>
-              <Typography variant="body2" color="text.secondary">{l}</Typography>
-              <Typography variant="body2" fontWeight={strong ? 700 : 600}>{v}</Typography>
-            </Box>
-          ))}
+        {/* Right: summary that stays visible */}
+        <Box sx={{ width: 300, flexShrink: 0, position: "sticky", top: 8 }}>
+          <Box sx={{ bgcolor: "#fff", border: "1px solid #e3e8ef", borderRadius: 2, p: 2.5 }}>
+            <Typography variant="body2" color="text.secondary">Customer will pay</Typography>
+            <Typography sx={{ fontSize: 28, fontWeight: 700, color: "#1f2937", mb: 1.5 }}>{money(invoicePayablePaise)}</Typography>
+            {[
+              ["Client", clientName],
+              ["Service", selService?.service_name || "Not set"],
+              ["Applicants", `${primaryQuantity || 0} + ${Math.max(pax.filter((t) => t.name.trim()).length, 0)} named`],
+              ["Discount", preview ? `− ${preview.discount}` : `− ${inr(local.disc)}`],
+              ["Valid for", `${validity} hours after approval`],
+            ].map(([l, v]) => (
+              <Box key={l} sx={{ display: "flex", justifyContent: "space-between", gap: 1, py: 0.7, borderTop: "1px solid #f0f2f6" }}>
+                <Typography variant="body2" color="text.secondary">{l}</Typography>
+                <Typography variant="body2" fontWeight={600} sx={{ textAlign: "right", overflowWrap: "anywhere" }}>{v}</Typography>
+              </Box>
+            ))}
+          </Box>
+
+          <Box sx={{ bgcolor: missing.length ? "#fff8e6" : "#eefaf8", border: "1px solid #e3e8ef", borderRadius: 2, p: 2, mt: 2 }}>
+            <Typography sx={{ fontSize: 14, fontWeight: 700, mb: 0.5 }}>
+              {missing.length ? "Still needed" : "Ready to send"}
+            </Typography>
+            {missing.length
+              ? missing.map((item) => <Typography key={item} variant="body2">• {item}</Typography>)
+              : <Typography variant="body2" color="text.secondary">All required details are filled in.</Typography>}
+          </Box>
         </Box>
       </Box>
 
-      <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1.5, px: 3, py: 2, borderTop: "1px solid #eee" }}>
-        <Button variant="contained" onClick={onClose} disabled={busy}
-          sx={{ bgcolor: "#e57373", "&:hover": { bgcolor: "#ef5350" }, px: 3, textTransform: "uppercase" }}>
-          Close
-        </Button>
-        <Button variant="contained" onClick={submit} disabled={busy}
-          sx={{ bgcolor: TEAL, "&:hover": { bgcolor: "#0c8276" }, px: 3, textTransform: "uppercase" }}>
-          {busy ? <CircularProgress size={18} color="inherit" /> : "Send for Approval →"}
-        </Button>
+      {/* Footer */}
+      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1.5, px: 3, py: 2, bgcolor: "#fff", borderTop: "1px solid #e3e8ef" }}>
+        <Typography variant="body2" color="text.secondary">Approval is needed before the sale can be created.</Typography>
+        <Box sx={{ display: "flex", gap: 1.5 }}>
+          <Button variant="outlined" onClick={onClose} disabled={busy} sx={{ px: 3 }}>Cancel</Button>
+          <Button variant="contained" onClick={submit} disabled={busy}
+            sx={{ bgcolor: TEAL, "&:hover": { bgcolor: "#0c8276" }, px: 3 }}>
+            {busy ? <CircularProgress size={18} color="inherit" /> : "Send for approval"}
+          </Button>
+        </Box>
       </Box>
     </Dialog>
   );
