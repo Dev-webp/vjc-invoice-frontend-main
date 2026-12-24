@@ -54,7 +54,7 @@ function Items() {
   const [stats, setStats] = useState({ total_items: 0, active_items: 0, total_revenue: 0 });
 const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("Active");
   const [errors, setErrors] = useState({});
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
