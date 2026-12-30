@@ -3498,7 +3498,7 @@ function LeadManagement() {
   const [leads, setLeads] = useState([]);
   const [totalLeadCount, setTotalLeadCount] = useState(0);
   const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
   const [exportEmployees, setExportEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -3564,13 +3564,14 @@ function LeadManagement() {
   }, []);
 
   useEffect(() => {
+    if (!isChairman) return;
     fetch(`${API}/auth/employees`, { headers: authHeader() })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) setExportEmployees(data.employees || []);
       })
       .catch(() => {});
-  }, []);
+  }, [isChairman]);
 
   const exportEmployeeOptions = exportEmployees.length
     ? exportEmployees

@@ -78,6 +78,7 @@ function Invoices() {
     grandTotal:             Number(inv.grand_total || 0),
     paidAmount:             Number(inv.paid_amount || 0),
     balanceAmount:          Number(inv.balance_amount || 0),
+    sentToOps:              Boolean(inv.sent_to_ops),
     status:                 inv.status || "Approved",
     serviceType:            inv.service_type || "",
     items:                  Array.isArray(inv.items) ? inv.items : [],

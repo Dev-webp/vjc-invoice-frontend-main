@@ -17,6 +17,7 @@ const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "CAD", "AUD"];
 const APPLICANT_TYPES = ["Main Applicant", "Spouse", "Child", "Dependent", "Parent", "Other"];
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const newLineKey = () => globalThis.crypto?.randomUUID?.() || `service-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("vjc_invoice_auth")}` });
 const isUsableDiscount = (request) => (
   request.status === "Approved"
@@ -31,7 +32,12 @@ const discountPax = (request, fallback = "") => {
   const names = travelers
     .map((traveler) => String(typeof traveler === "string" ? traveler : traveler?.name || ""))
     .filter((name) => name.trim());
-  return names.length ? names : fallback ? [fallback] : [];
+  return (names.length ? names : fallback ? [fallback] : []).map((name, index) => ({
+    name,
+    email: "",
+    applicant_type: index === 0 ? "Main Applicant" : "Dependent",
+    service_line_keys: [],
+  }));
 };
 // Additional fee items for a service (any number, set by management in Service Master). No GST, no discount.
 const serviceAddons = (service) => (Array.isArray(service?.addons) ? service.addons : []);
@@ -127,7 +133,12 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
   const [primaryApplicantType, setPrimaryApplicantType] = useState("Main Applicant");
   const [primaryQuantity, setPrimaryQuantity] = useState(1);
   const [otherServiceLines, setOtherServiceLines] = useState([]);
-  const [pax, setPax] = useState(() => [lead?.lead_name || ""]);
+  const [pax, setPax] = useState(() => [{
+    name: lead?.lead_name || "",
+    email: lead?.email || "",
+    applicant_type: "Main Applicant",
+    service_line_keys: ["primary"],
+  }]);
   const [extra, setExtra] = useState([]);
   const [pass, setPass] = useState([]);
   const [addons, setAddons] = useState({});
@@ -151,7 +162,8 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
     const primary = lines[0];
     setPrimaryApplicantType(primary.applicant_type || "Main Applicant");
     setPrimaryQuantity(Number(primary.quantity || primary.qty || 1));
-    setOtherServiceLines(lines.slice(1).map((line) => ({
+    setOtherServiceLines(lines.slice(1).map((line, index) => ({
+      lineKey: `discount-service-${index + 1}`,
       serviceId: String(line.item_id),
       applicantType: line.applicant_type || "Dependent",
       quantity: Number(line.quantity || line.qty || 1),
@@ -209,7 +221,6 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
           setPax(discountPax(preselected, lead?.lead_name || ""));
           setExtra(discountLines(preselected.additional_services));
           setPass(discountLines(preselected.pass_through_expenses));
-          setAddons(addonsFromRequest(services.find((x) => String(x.id) === String(preselected.item_id)), preselected.pass_through_expenses));
           setPreview(null);
           if (customer) { setMode("existing"); setCid(String(customer.id)); }
         }
@@ -245,7 +256,6 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
     setPax(discountPax(request, lead?.lead_name || ""));
     setExtra(discountLines(request.additional_services));
     setPass(discountLines(request.pass_through_expenses));
-    setAddons(addonsFromRequest(services.find((x) => String(x.id) === String(request.item_id)), request.pass_through_expenses));
     setPreview(null);
     if (customer) {
       setMode("existing");
@@ -269,9 +279,12 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
   // ── Calculation (display only — server recomputes on save) ──
   // Ticked Additional fee lines for the chosen service (amounts from Service Master).
   const primaryRow = services.find((s) => String(s.id) === String(inv.serviceId));
+  const selectedAddons = selectedDiscount
+    ? addonsFromRequest(primaryRow, selectedDiscount.pass_through_expenses)
+    : addons;
   // When an approved discount request is used, its pass-through lines already hold the ticks.
   const addonLines = serviceAddons(primaryRow)
-    .filter((a) => addons[String(a.id)])
+    .filter((a) => selectedAddons[String(a.id)])
     .map((a) => ({ key: String(a.id), description: a.label, amount: Number(a.amount || 0) }))
     .filter((line) => line.amount > 0);
   const addonPaise = addonLines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0);
@@ -325,6 +338,25 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
   })();
 
   const money = (p) => inr(p / 100);
+  const invoiceServiceLines = [
+    {
+      lineKey: "primary",
+      label: primaryRow?.service_name || "Primary service",
+      applicantType: primaryApplicantType,
+      quantity: Number(primaryQuantity || 0),
+      amount: calc.fee / 100,
+    },
+    ...otherServiceLines.map((line) => {
+      const service = services.find((row) => String(row.id) === String(line.serviceId));
+      return {
+        lineKey: line.lineKey,
+        label: service?.service_name || "Additional service",
+        applicantType: line.applicantType,
+        quantity: Number(line.quantity || 0),
+        amount: Number(service?.price || 0) * Number(line.quantity || 0),
+      };
+    }),
+  ];
 
   const validate = () => {
     const e = {};
@@ -350,6 +382,28 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
     })) {
       e.serviceLines = "Choose a service and a quantity from 1 to 100 for every service line";
     }
+    const applicantProblems = [];
+    if (pax.length === 0) applicantProblems.push("Add at least one applicant");
+    pax.forEach((person, index) => {
+      const email = person.email || (index === 0 ? activeCustomer?.email || cust.email : "");
+      if (!person.name?.trim()) applicantProblems.push(`Applicant ${index + 1} needs a name`);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) applicantProblems.push(`Applicant ${index + 1} needs a valid email address`);
+      if (!person.applicant_type) applicantProblems.push(`Choose a relationship or role for applicant ${index + 1}`);
+    });
+    if (applicantProblems.length) e.applicants = applicantProblems.join(". ");
+    const allocationProblems = [];
+    for (const line of invoiceServiceLines) {
+      const assigned = pax.filter((person) => person.service_line_keys.includes(line.lineKey));
+      if (assigned.length !== line.quantity) {
+        allocationProblems.push(`${line.label} requires ${line.quantity} applicant assignment${line.quantity === 1 ? "" : "s"}; assigned ${assigned.length}`);
+      } else if (assigned.some((person) => person.applicant_type !== line.applicantType)) {
+        allocationProblems.push(`Applicants assigned to ${line.label} must have the "${line.applicantType}" role`);
+      }
+    }
+    if (pax.some((person) => person.service_line_keys.length === 0)) {
+      allocationProblems.push("Assign at least one service line to every applicant");
+    }
+    if (allocationProblems.length) e.allocations = allocationProblems.join(". ");
     if (!(calc.fee > 0)) e.fee = "Total amount is required";
     if (!inv.stateBy) e.stateBy = "State By is required";
     const d = parseFloat(inv.disc || 0);
@@ -390,6 +444,38 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
       });
       const proofB64 = inv.proof ? await fileToB64(inv.proof) : null;
 
+      const serviceItems = [
+        {
+          line_key: "primary",
+          item_id: inv.serviceId,
+          description: services.find((s) => String(s.id) === String(inv.serviceId))?.service_name || "Service",
+          applicant_type: primaryApplicantType,
+          quantity: Number(primaryQuantity),
+          unit_price: Number(inv.fee || 0),
+          amount: calc.fee / 100,
+          taxable: true,
+        },
+        ...otherServiceLines.map((line) => {
+          const service = services.find((s) => String(s.id) === String(line.serviceId));
+          const unitPrice = Number(service?.price || 0);
+          return {
+            line_key: line.lineKey,
+            item_id: line.serviceId,
+            description: service?.service_name || "Service",
+            applicant_type: line.applicantType,
+            quantity: Number(line.quantity),
+            unit_price: unitPrice,
+            amount: unitPrice * Number(line.quantity),
+            taxable: true,
+          };
+        }),
+      ];
+      const applicants = pax.map((person, index) => ({
+        ...person,
+        name: person.name.trim(),
+        email: (person.email || (index === 0 ? activeCustomer?.email || cust.email : "")).trim(),
+      }));
+
       const res = await fetch(`${API}/invoices`, {
         method: "POST", headers: { "Content-Type": "application/json", ...authHeader() },
         body: JSON.stringify({
@@ -398,33 +484,12 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
           invoice_type: inv.invType, currency: inv.currency, invoice_date: inv.date,
           payment_mode: inv.payMode, reference_no: inv.ref || null,
           items: [
-            {
-              item_id: inv.serviceId,
-              description: services.find((s) => String(s.id) === String(inv.serviceId))?.service_name || "Service",
-              applicant_type: primaryApplicantType,
-              quantity: Number(primaryQuantity),
-              unit_price: Number(inv.fee || 0),
-              amount: calc.fee / 100,
-              taxable: true,
-            },
-            ...otherServiceLines.map((line) => {
-              const service = services.find((s) => String(s.id) === String(line.serviceId));
-              const unitPrice = Number(service?.price || 0);
-              return {
-                item_id: line.serviceId,
-                description: service?.service_name || "Service",
-                applicant_type: line.applicantType,
-                quantity: Number(line.quantity),
-                unit_price: unitPrice,
-                amount: unitPrice * Number(line.quantity),
-                taxable: true,
-              };
-            }),
+            ...serviceItems,
             ...extra.filter((r) => r.d || r.a).map((r) => ({ description: r.d || "Additional Service", amount: Number(r.a || 0), taxable: true })),
             ...freePass.filter((r) => r.d || r.a).map((r) => ({ description: r.d || "Expense", amount: Number(r.a || 0), taxable: false })),
             ...addonLines.map((line) => ({ description: line.description, amount: line.amount, taxable: false })),
           ],
-          pax: pax.filter((name) => name && name.trim()).map((name) => ({ name: name.trim() })),
+          pax: applicants,
           grand_total: calc.grand / 100, balance_amount: calc.bal / 100,
           total_amount: (selectedDiscount ? calc.fee : calc.gross) / 100, discount: calc.disc / 100,
           subtotal: calc.net / 100, tax_percent: calc.rate, tax_type: calc.tt,
@@ -635,7 +700,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
                 <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Additional service lines</Typography>
                 <Button size="small" startIcon={<AddIcon />} disabled={!!selectedDiscount}
                   onClick={() => setOtherServiceLines((lines) => [
-                    ...lines, { serviceId: "", applicantType: "Spouse", quantity: 1 },
+                    ...lines, { lineKey: newLineKey(), serviceId: "", applicantType: "Spouse", quantity: 1 },
                   ])} sx={{ textTransform: "none" }}>
                   Add Another Service
                 </Button>
@@ -664,7 +729,13 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
                     <TextField size="small" label="Unit fee" value={service?.price ? inr(service.price) : "—"} disabled />
                     <TextField size="small" label="Amount" value={amount ? inr(amount) : "—"} disabled />
                     <IconButton size="small" aria-label="Remove service" disabled={!!selectedDiscount}
-                      onClick={() => setOtherServiceLines((lines) => lines.filter((_, i) => i !== index))}>
+                      onClick={() => {
+                        setOtherServiceLines((lines) => lines.filter((_, i) => i !== index));
+                        setPax((people) => people.map((person) => ({
+                          ...person,
+                          service_line_keys: person.service_line_keys.filter((key) => key !== line.lineKey),
+                        })));
+                      }}>
                       <CloseIcon fontSize="small" />
                     </IconButton>
                   </Box>
@@ -684,15 +755,59 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
               <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Travelers (Pax)</Typography>
               <Button size="small" startIcon={<AddIcon />} disabled={!!selectedDiscount}
-                onClick={() => setPax((p) => [...p, ""])} sx={{ textTransform: "none" }}>Add</Button>
+                onClick={() => setPax((people) => [...people, {
+                  name: "",
+                  email: "",
+                  applicant_type: "Dependent",
+                  service_line_keys: [],
+                }])} sx={{ textTransform: "none" }}>Add</Button>
             </Box>
-            {pax.map((n, i) => (
-              <Box key={i} sx={{ display: "grid", gridTemplateColumns: "1fr 34px", gap: 1, mb: 1 }}>
-                <TextField size="small" placeholder="Traveler name" value={n}
-                  onChange={(e) => setPax((p) => p.map((x, j) => j === i ? e.target.value : x))} disabled={!!selectedDiscount} />
-                <IconButton size="small" onClick={() => setPax((p) => p.filter((_, j) => j !== i))} disabled={!!selectedDiscount}>×</IconButton>
+            {pax.map((person, i) => (
+              <Box key={i} sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "2fr 2fr 1.5fr 34px" }, gap: 1, mb: 1 }}>
+                <TextField size="small" label="Applicant name" value={person.name}
+                  onChange={(e) => setPax((people) => people.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} disabled={!!selectedDiscount} />
+                <TextField size="small" label="Applicant email" type="email"
+                  value={person.email || (i === 0 ? activeCustomer?.email || cust.email : "")}
+                  onChange={(e) => setPax((people) => people.map((x, j) => j === i ? { ...x, email: e.target.value } : x))} />
+                <TextField select size="small" label="Relationship / role" value={person.applicant_type}
+                  onChange={(e) => setPax((people) => people.map((x, j) => j === i ? { ...x, applicant_type: e.target.value } : x))}>
+                  {APPLICANT_TYPES.map((type) => <MenuItem key={type} value={type}>{type}</MenuItem>)}
+                </TextField>
+                <IconButton aria-label={`Remove applicant ${i + 1}`} size="small"
+                  onClick={() => setPax((people) => people.filter((_, j) => j !== i))} disabled={!!selectedDiscount}>×</IconButton>
               </Box>
             ))}
+            {errors.applicants && <Typography variant="caption" color="error">{errors.applicants}</Typography>}
+
+            <Box sx={{ mt: 1 }}>
+              <Typography sx={{ fontSize: 13, fontWeight: 700, mb: 0.5 }}>Assign service lines to applicants</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Each service line must be assigned to exactly its invoice quantity of applicants. Assigning a service sets that applicant’s role to the service-line role; change it below if needed.
+              </Typography>
+              {pax.map((person, personIndex) => (
+                <Box key={`assign-${personIndex}`} sx={{ mt: 1, p: 1, border: "1px solid #e0e0e0", borderRadius: 1 }}>
+                  <Typography variant="body2" fontWeight={600}>{person.name || `Applicant ${personIndex + 1}`} · {person.applicant_type}</Typography>
+                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+                    {invoiceServiceLines.map((line) => (
+                      <FormControlLabel key={`${personIndex}-${line.lineKey}`}
+                        control={<Checkbox size="small"
+                          checked={person.service_line_keys.includes(line.lineKey)}
+                          onChange={(e) => setPax((people) => people.map((x, j) => {
+                            if (j !== personIndex) return x;
+                            const keys = x.service_line_keys.filter((key) => key !== line.lineKey);
+                            return {
+                              ...x,
+                              ...(e.target.checked ? { applicant_type: line.applicantType } : {}),
+                              service_line_keys: e.target.checked ? [...keys, line.lineKey] : keys,
+                            };
+                          }))} />}
+                        label={`${line.label} · ${line.applicantType} × ${line.quantity}`} />
+                    ))}
+                  </Box>
+                </Box>
+              ))}
+              {errors.allocations && <Typography variant="caption" color="error">{errors.allocations}</Typography>}
+            </Box>
 
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5, mt: 2 }}>
               <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Additional Services (taxable)</Typography>
@@ -714,7 +829,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
               const amount = Number(a.amount || 0);
               return (
                 <FormControlLabel key={key} sx={{ display: "block", ml: 0 }}
-                  control={<Checkbox size="small" checked={!!addons[key]} disabled={!inv.serviceId}
+                  control={<Checkbox size="small" checked={!!selectedAddons[key]} disabled={!inv.serviceId || !!selectedDiscount}
                     onChange={(e) => setAddons((x) => ({ ...x, [key]: e.target.checked }))} />}
                   label={`${a.label} — ${money(Math.round(amount * 100))}`} />
               );

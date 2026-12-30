@@ -126,6 +126,7 @@ export default function LeadDrawer({ lead, onClose, onFollowup, onNotes, onChang
     invoiceNo: inv.invoice_number,
     customerName: lead.lead_name || lead.customer_name || "",
     grandTotal: Number(inv.grand_total ?? inv.total_amount ?? 0),
+    sentToOps: Boolean(inv.sent_to_ops),
   });
   const openAgreement = () => {
     if (agreementInvoices.length === 1) setAgreementPanel(toAgreementInvoice(agreementInvoices[0]));
@@ -139,15 +140,15 @@ export default function LeadDrawer({ lead, onClose, onFollowup, onNotes, onChang
   const btn = { textTransform: "none", minHeight: 44 };
   const card = { bgcolor: "#fff", border: `1px solid ${UI.border}`, borderRadius: "10px", p: 2 };
   return (
-    <SideDrawer open onClose={onClose} title={lead.lead_name || "Lead"}>
-      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
+    <SideDrawer open onClose={onClose} title={lead.lead_name || "Lead"} width={{ xs: "100%", md: "min(80vw, 900px)" }}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
         <StatusChip status={lead.status} />
         <Typography variant="body2" sx={{ color: UI.muted }}>
           {[(lead.interested_countries || []).join(", "), lead.service_type].filter(Boolean).join(" · ")}
         </Typography>
       </Stack>
 
-      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
         <Button variant="contained" startIcon={<CallIcon />} component="a" href={`tel:${lead.contact_number}`} sx={{ ...btn, bgcolor: UI.teal, "&:hover": { bgcolor: "#095a54" } }}>Call</Button>
         <WhatsAppIconButton number={lead.contact_number} />
         <Button variant="outlined" onClick={() => setDlg("attempt")} sx={btn}>Log Attempt</Button>
@@ -158,7 +159,7 @@ export default function LeadDrawer({ lead, onClose, onFollowup, onNotes, onChang
         <Button variant="contained" onClick={() => { setApprovedDiscountId(""); setDlg("sale"); }} sx={{ ...btn, bgcolor: UI.teal, "&:hover": { bgcolor: "#095a54" } }}>Convert to Sale</Button>
         {agreementInvoices.length > 0 && (
           <Button variant="outlined" onClick={openAgreement} sx={btn}>
-            Agreement{agreementInvoices.length > 1 ? ` (${agreementInvoices.length})` : ""}
+            Digital Agreement{agreementInvoices.length > 1 ? ` (${agreementInvoices.length})` : ""}
           </Button>
         )}
       </Stack>
@@ -211,7 +212,7 @@ export default function LeadDrawer({ lead, onClose, onFollowup, onNotes, onChang
           )}
           {!hist.loading && !hist.error && hist.items.map((h, i) => (
             <Box key={i} sx={{ py: 1.5, borderBottom: `1px solid ${UI.border}`, "&:last-child": { borderBottom: "none" } }}>
-              <Stack direction="row" spacing={1} alignItems="baseline" flexWrap="wrap" useFlexGap sx={{ mb: 0.5 }}>
+              <Stack direction="row" spacing={1} useFlexGap sx={{ mb: 0.5, alignItems: "baseline", flexWrap: "wrap" }}>
                 <Typography variant="caption" sx={{ fontWeight: 700, color: UI.teal }}>{h.kind}</Typography>
                 <Typography variant="caption" sx={{ color: UI.muted }}>{fmtDateTime(h.when)}</Typography>
                 {h.by && <Typography variant="caption" sx={{ color: UI.muted }}>· {h.by}</Typography>}
