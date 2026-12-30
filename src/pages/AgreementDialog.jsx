@@ -530,7 +530,7 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
           <Stack spacing={2} sx={{ pt: 1 }}>
             <Typography variant="body2" color="text.secondary">
               {allowUnmappedTemplate
-                ? "No template is mapped to this service line. Choose the appropriate agreement template, then select an assigned applicant and unmapped invoice line."
+                ? "Choose any agreement template, then select an assigned applicant and invoice service line. Use this when no template is mapped or the mapped template is not the right one."
                 : "Choose the agreement template linked to an invoice service, then select its assigned applicant and service line. Create one agreement for each service line."}
             </Typography>
             {invoices.length > 1 && (

@@ -179,8 +179,7 @@ export default function AgreementPanel({ invoice, onClose }) {
   const invoiceForForm = [{ id: invoice.id, invoice_number: invoice.invoiceNo || invoice.id, total_amount: invoice.grandTotal }];
   const mappedServiceKeys = new Set(services.map((service) => service.service_key));
   const agreementHasServiceMismatch = (agreement) => !mappedServiceKeys.has(agreement.service_key)
-    && !(agreement.fields?.manual_template_override
-      && unmappedServiceLineKeys.includes(agreement.service_line_key));
+    && !agreement.fields?.manual_template_override;
   const hasServiceMismatch = agreements.some((agreement) =>
     agreement.status !== "Cancelled" && agreementHasServiceMismatch(agreement));
 
@@ -287,7 +286,7 @@ export default function AgreementPanel({ invoice, onClose }) {
             Create Agreement
           </Button>
         )}
-        {!loading && unmappedServiceLineKeys.length > 0 && (
+        {!loading && (
           <Button variant="outlined" onClick={() => setDlg({ type: "form", allowUnmappedTemplate: true })}
             sx={btn}>
             Choose template manually
