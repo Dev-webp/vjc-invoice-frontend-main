@@ -28,7 +28,8 @@ import {
   Pagination,
 } from "@mui/material";
 
-const API_BASE = (import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api") + "/items";
+const API_ROOT = import.meta.env.VITE_API_URL || "https://invoice.vjcoverseas.com/api";
+const API_BASE = `${API_ROOT}/items`;
 // ✅ Indian currency format
 const formatPrice = (value) => {
   if (!value) return "₹0";
@@ -51,6 +52,7 @@ function Items() {
   const isAdmin = currentUser.role === "chairman";
   const canAddServices = isAdmin || currentUser.permissions?.services === true;
   const [items, setItems] = useState([]);
+  const [agreementTemplates, setAgreementTemplates] = useState([]);
   const [stats, setStats] = useState({ total_items: 0, active_items: 0, total_revenue: 0 });
 const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -80,11 +82,21 @@ const [loading, setLoading] = useState(false);
     duration: "",
     documents: "",
     description: "",
+    agreement_service_key: "",
     status: "Active",
   };
 
   const [newItem, setNewItem] = useState(emptyForm);
 const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem("vjc_invoice_auth")}` } });
+  useEffect(() => {
+    let active = true;
+    axios.get(`${API_ROOT}/agreements/services`, authHeader())
+      .then((res) => { if (active) setAgreementTemplates(res.data.services || []); })
+      .catch((err) => {
+        if (active) showSnack(err.response?.data?.message || "Failed to load agreement templates", "error");
+      });
+    return () => { active = false; };
+  }, []);
   // ✅ Fetch items from backend
   const fetchItems = async () => {
     setLoading(true);
@@ -140,6 +152,7 @@ const res = await axios.get(API_BASE, {
   addons: (item.addons || []).map((a) => ({ id: a.id, label: a.label, amount: Number(a.amount || 0) })),
   documents: item.documents,
   description: item.description,
+  agreement_service_key: item.agreement_service_key || null,
   status: item.status,
 });
 
@@ -229,6 +242,20 @@ const res = await axios.delete(`${API_BASE}/${id}`, authHeader());
         error={!!errors.country} helperText={errors.country}
         onChange={(e) => setFormData({ ...formData, country: e.target.value })}
       />
+      <TextField
+        select fullWidth margin="normal" label="Agreement template"
+        value={formData.agreement_service_key || ""}
+        disabled={!isAdmin}
+        helperText={isAdmin
+          ? "Choose which agreement template this service uses on approved invoices."
+          : "Only a chairman can map this service to an agreement template."}
+        onChange={(e) => setFormData({ ...formData, agreement_service_key: e.target.value })}
+      >
+        <MenuItem value="">No agreement template</MenuItem>
+        {agreementTemplates.map((template) => (
+          <MenuItem key={template.service_key} value={template.service_key}>{template.name}</MenuItem>
+        ))}
+      </TextField>
 
       <Grid container spacing={2}>
         <Grid item xs={6}>
@@ -405,6 +432,7 @@ const res = await axios.delete(`${API_BASE}/${id}`, authHeader());
                 <TableCell><strong>Price</strong></TableCell>
                 <TableCell><strong>GST</strong></TableCell>
                 <TableCell><strong>Total</strong></TableCell>
+                <TableCell><strong>Agreement template</strong></TableCell>
                 <TableCell><strong>Status</strong></TableCell>
                 <TableCell><strong>Actions</strong></TableCell>
               </TableRow>
@@ -412,7 +440,7 @@ const res = await axios.delete(`${API_BASE}/${id}`, authHeader());
             <TableBody>
               {items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} align="center" sx={{ py: 4, color: "text.secondary" }}>
+                  <TableCell colSpan={9} align="center" sx={{ py: 4, color: "text.secondary" }}>
                     No services found. "+ Add Service" To create a new service!
                   </TableCell>
                 </TableRow>
@@ -426,6 +454,9 @@ const res = await axios.delete(`${API_BASE}/${id}`, authHeader());
                     <TableCell>{item.gst || 18}%</TableCell>
                     <TableCell>
                       {formatPrice(Number(item.price) + calcGST(item.price, item.gst || 18))}
+                    </TableCell>
+                    <TableCell>
+                      {agreementTemplates.find((template) => template.service_key === item.agreement_service_key)?.name || "Not linked"}
                     </TableCell>
                     <TableCell>
                       <Chip
@@ -513,6 +544,7 @@ const res = await axios.delete(`${API_BASE}/${id}`, authHeader());
   ["Total (with GST)", formatPrice(Number(selectedItem.price) + calcGST(selectedItem.price, selectedItem.gst || 18))],
   ["Documents", selectedItem.documents || "—"],
   ["Description", selectedItem.description || "—"],
+  ["Agreement template", agreementTemplates.find((template) => template.service_key === selectedItem.agreement_service_key)?.name || "Not linked"],
   ["Status", selectedItem.status],
 ].map(([label, value]) => (
                 <Box key={label} sx={{ display: "flex", gap: 1 }}>

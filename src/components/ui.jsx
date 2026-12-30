@@ -64,9 +64,9 @@ export function EmptyState({ title, hint }) {
 }
 
 // Right-hand panel. MUI Drawer already traps focus and closes on Esc.
-export function SideDrawer({ open, onClose, title, children }) {
+export function SideDrawer({ open, onClose, title, children, width = { xs: "100%", md: 620 } }) {
   return (
-    <Drawer anchor="right" open={open} onClose={onClose} PaperProps={{ sx: { width: { xs: "100%", md: 620 }, bgcolor: UI.bg } }}>
+    <Drawer anchor="right" open={open} onClose={onClose} slotProps={{ paper: { sx: { width, bgcolor: UI.bg } } }}>
       <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", px: 2.5, py: 1.5, bgcolor: "#fff", borderBottom: `1px solid ${UI.border}` }}>
         <Typography variant="h6" fontWeight={700}>{title}</Typography>
         <IconButton aria-label="Close" onClick={onClose}><CloseIcon /></IconButton>

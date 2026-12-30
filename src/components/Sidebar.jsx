@@ -197,7 +197,6 @@ const Sidebar = ({ setPage, activePage }) => {
    const user = JSON.parse(
     localStorage.getItem("vjc_invoice_user")
   );
-console.log("Logged User =", user);
   const privilegedItems =
     (user?.role === "chairman" || user?.role === "mis-executive")
     ? [

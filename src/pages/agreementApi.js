@@ -29,14 +29,23 @@ export const call = async (path, { method = "GET", body, form } = {}) => {
 };
 
 // Download or open a file from an authenticated URL.
-export const fetchFile = async (path, { open = false, name = "agreement.pdf" } = {}) => {
+export const fetchFile = async (path, { open = false, name = "agreement.pdf", targetWindow = null } = {}) => {
   const r = await fetch(`${API}/agreements${path}`, { headers: authHeader() });
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
     throw new Error(d.message || "Could not get the file");
   }
   const url = URL.createObjectURL(await r.blob());
-  if (open) { window.open(url, "_blank", "noopener"); setTimeout(() => URL.revokeObjectURL(url), 60000); return; }
+  if (open) {
+    const target = targetWindow || window.open(url, "_blank", "noopener");
+    if (!target) {
+      URL.revokeObjectURL(url);
+      throw new Error("Could not open the agreement preview");
+    }
+    if (targetWindow) targetWindow.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return;
+  }
   const a = document.createElement("a");
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);

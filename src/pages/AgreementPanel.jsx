@@ -92,21 +92,25 @@ export default function AgreementPanel({ invoice, onClose }) {
   const [err, setErr] = useState("");
   const [dlg, setDlg] = useState(null); // { type: 'form'|'upload'|'cancel'|'pick', agreement? }
   const [copiedId, setCopiedId] = useState(null);
+  const [copiedKind, setCopiedKind] = useState("");
+  const [publicLink, setPublicLink] = useState("");
   const [scanTarget, setScanTarget] = useState(null);
-  const [opsSent, setOpsSent] = useState({});
+  const [opsSent, setOpsSent] = useState(false);
+  const [opsSending, setOpsSending] = useState(false);
   const scanInputRef = useRef(null);
   const isChairman = roleFromToken() === "chairman";
+  const isOpsSent = Boolean(invoice.sentToOps || opsSent);
 
   const load = useCallback(async () => {
     try {
-      const [a, s] = await Promise.all([call(`?invoice_id=${invoice.id}`), call("/services")]);
+      const [a, s] = await Promise.all([call(`?invoice_id=${invoice.id}`), call(`/services?invoice_id=${invoice.id}`)]);
       setAgreements(a.agreements || []); setServices(s.services || []); setErr("");
     } catch (x) { setErr(x.message); }
     setLoading(false);
   }, [invoice.id]);
   useEffect(() => {
     let live = true;
-    Promise.all([call(`?invoice_id=${invoice.id}`), call("/services")])
+    Promise.all([call(`?invoice_id=${invoice.id}`), call(`/services?invoice_id=${invoice.id}`)])
       .then(([a, s]) => { if (live) { setAgreements(a.agreements || []); setServices(s.services || []); setErr(""); } })
       .catch((x) => { if (live) setErr(x.message); })
       .finally(() => { if (live) setLoading(false); });
@@ -115,16 +119,19 @@ export default function AgreementPanel({ invoice, onClose }) {
 
   const act = async (fn) => { try { setErr(""); await fn(); } catch (e) { setErr(e.message); } };
   const sendToOps = async () => {
+    setOpsSending(true);
     try {
       setErr("");
       const r = await fetch(`${API}/invoices/${invoice.id}/send-to-ops`, {
         method: "POST",
         headers: { Authorization: `Bearer ${localStorage.getItem("vjc_invoice_auth")}` },
       });
-      const d = await r.json();
-      if (!r.ok || !d.success) throw new Error(d.message || "Failed to send to Ops");
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.success) throw new Error(d.message || `Send to Ops failed (HTTP ${r.status})`);
       setOpsSent(true);
+      await load();
     } catch (e) { setErr(e.message); }
+    finally { setOpsSending(false); }
   };
   const onScanFile = async (e) => {
     const f = e.target.files?.[0];
@@ -138,45 +145,81 @@ export default function AgreementPanel({ invoice, onClose }) {
   };
   const recreate = (a) => act(async () => { const v = await call(`/${a.id}/recreate`, { method: "POST" }); await load(); setDlg({ type: "form", agreement: v.agreement }); });
   const svcName = (k) => services.find((s) => s.service_key === k)?.name || k;
+  const copyPublicLink = async (agreement, kind) => {
+    const suffix = kind === "signed" ? "/signed-file" : "";
+    const link = `${API}/agreements/public/${agreement.sign_token}${suffix}`;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable");
+      await navigator.clipboard.writeText(link);
+      setPublicLink("");
+      setErr("");
+      setCopiedId(agreement.id);
+      setCopiedKind(kind);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      setPublicLink(link);
+      setErr("Could not copy the link. Copy it from the field below.");
+    }
+  };
   const btn = { textTransform: "none" };
-  const hasLive = agreements.some((a) => a.status !== "Cancelled");
   const invoiceForForm = [{ id: invoice.id, invoice_number: invoice.invoiceNo || invoice.id, total_amount: invoice.grandTotal }];
+  const mappedServiceKeys = new Set(services.map((service) => service.service_key));
+  const agreementHasServiceMismatch = (agreement) => !mappedServiceKeys.has(agreement.service_key);
+  const hasServiceMismatch = agreements.some((agreement) =>
+    agreement.status !== "Cancelled" && agreementHasServiceMismatch(agreement));
 
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ fontWeight: 700 }}>Agreement · {invoice.invoiceNo} · {invoice.customerName}</DialogTitle>
+      <DialogTitle sx={{ fontWeight: 700 }}>Digital Agreement · {invoice.invoiceNo} · {invoice.customerName}</DialogTitle>
       <DialogContent dividers>
-        {err && <Alert severity="error" sx={{ mb: 2 }}>{err}</Alert>}
+        {err && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {err}
+            {publicLink && <TextField size="small" fullWidth value={publicLink} sx={{ mt: 1 }} slotProps={{ input: { readOnly: true } }} />}
+          </Alert>
+        )}
         {loading && <CircularProgress size={22} />}
         {!loading && agreements.length === 0 && (
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>No agreement yet for this invoice.</Typography>
         )}
-        {agreements.map((a) => (
+        {!loading && services.length === 0 && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            No agreement template is mapped to this invoice's service lines. Ask a chairman to map each service in Services before creating an agreement.
+          </Alert>
+        )}
+        {agreements.map((a) => {
+          const serviceMismatch = agreementHasServiceMismatch(a);
+          return (
           <Box key={a.id} sx={{ py: 1.25, borderTop: "1px solid #e0e0e0" }}>
-            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
               <Typography sx={{ fontWeight: 600 }}>{a.agreement_no || "Draft"}</Typography>
               <Chip size="small" label={a.status} color={COLORS[a.status] || "default"} />
-              <Typography variant="body2" color="text.secondary">{svcName(a.service_key)}</Typography>
+              <Typography variant="body2" color="text.secondary">
+                {svcName(a.service_key)} · {a.fields?.client_name || `Applicant ${Number(a.applicant_index || 0) + 1}`}
+                {a.fields?.service_line_label ? ` · ${a.fields.service_line_label}` : ""}
+              </Typography>
               {a.signed_at && <Typography variant="caption" color="text.secondary">signed {fmt(a.signed_at)} ({a.sign_method})</Typography>}
               {a.status === "Cancelled" && <Typography variant="caption" color="text.secondary">{a.cancel_reason}</Typography>}
             </Stack>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
-              {a.status === "Draft" && <Button size="small" variant="outlined" sx={btn} onClick={() => setDlg({ type: "form", agreement: a })}>Continue editing</Button>}
-              {a.status !== "Draft" && a.status !== "Cancelled" && (
+            {serviceMismatch && (
+              <Alert severity="warning" sx={{ mt: 1 }}>
+                This saved agreement uses a template that is not mapped to this invoice's services. It is retained for history; do not use or share it. Create a new agreement with the mapped template.
+              </Alert>
+            )}
+            <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1, flexWrap: "wrap" }}>
+              {a.status === "Draft" && !serviceMismatch && <Button size="small" variant="outlined" sx={btn} onClick={() => setDlg({ type: "form", agreement: a })}>Continue editing</Button>}
+              {a.status !== "Draft" && a.status !== "Cancelled" && !serviceMismatch && (
                 <>
                 <Button size="small" variant="outlined" sx={btn} onClick={() => act(() => fetchFile(`/${a.id}/pdf`, { name: `${a.agreement_no}.pdf` }))}>Download to print</Button>
-                {a.status === "Generated" && a.sign_token && (
+                {a.status === "Generated" && a.sign_token && !serviceMismatch && (
                   <Button size="small" variant="outlined" sx={btn}
-                    onClick={() => {
-                      navigator.clipboard?.writeText(`${API}/agreements/public/${a.sign_token}`).catch(() => {});
-                      setCopiedId(a.id); setTimeout(() => setCopiedId(null), 2000);
-                    }}>
-                    {copiedId === a.id ? "Link copied" : "Copy signing link"}
+                      onClick={() => copyPublicLink(a, "sign")}>
+                    {copiedId === a.id && copiedKind === "sign" ? "Link copied" : "Copy signing link"}
                   </Button>
                 )}
                 </>
               )}
-              {a.status === "Generated" && (
+              {a.status === "Generated" && !serviceMismatch && (
                 <Button size="small" variant="outlined" sx={btn}
                   onClick={() => { setScanTarget(a.id); scanInputRef.current?.click(); }}>
                   {a.scan_name ? "Replace bond paper scan" : "Upload bond paper scan"}
@@ -185,14 +228,23 @@ export default function AgreementPanel({ invoice, onClose }) {
               {a.status === "Generated" && a.scan_name && (
                 <Typography variant="caption" color="text.secondary" sx={{ alignSelf: "center" }}>scan: {a.scan_name}</Typography>
               )}
-              {a.status === "Generated" && <Button size="small" variant="contained" sx={btn} onClick={() => setDlg({ type: "upload", agreement: a })}>Upload signed copy</Button>}
-              {a.status === "Signed" && (
-                <Button size="small" variant="outlined" sx={btn} onClick={() => act(() => fetchFile(`/${a.id}/signed-file`, { name: a.signed_file_name || "signed.pdf" }))}>Download signed copy</Button>
+              {a.status === "Generated" && !serviceMismatch && <Button size="small" variant="contained" sx={btn} onClick={() => setDlg({ type: "upload", agreement: a })}>Upload signed copy</Button>}
+              {a.status === "Signed" && !serviceMismatch && (
+                <>
+                  {a.sign_token && !serviceMismatch && (
+                    <Button size="small" variant="outlined" sx={btn} onClick={() => copyPublicLink(a, "signed")}>
+                      {copiedId === a.id && copiedKind === "signed" ? "Signed link copied" : "Copy signed agreement link"}
+                    </Button>
+                  )}
+                  <Button size="small" variant="outlined" sx={btn} onClick={() => act(() => fetchFile(`/${a.id}/signed-file`, { name: a.signed_file_name || "signed.pdf" }))}>Download signed copy</Button>
+                </>
               )}
-              {a.status === "Signed" && (opsSent ? (
+              {a.status === "Signed" && (isOpsSent ? (
                 <Chip size="small" color="success" variant="outlined" label="Sent to Ops" />
               ) : (
-                <Button size="small" variant="contained" sx={{ ...btn, bgcolor: "#7b1fa2", "&:hover": { bgcolor: "#4a148c" } }} onClick={sendToOps}>Send to Ops</Button>
+                <Button size="small" variant="contained" sx={{ ...btn, bgcolor: "#7b1fa2", "&:hover": { bgcolor: "#4a148c" } }} onClick={sendToOps} disabled={opsSending || hasServiceMismatch}>
+                  {opsSending ? "Sending..." : hasServiceMismatch ? "Resolve agreement mismatch first" : "Send to Ops"}
+                </Button>
               ))}
               {isChairman && (a.status === "Generated" || a.status === "Signed") && (
                 <Button size="small" color="error" sx={btn} onClick={() => setDlg({ type: "cancel", agreement: a })}>Cancel</Button>
@@ -200,14 +252,15 @@ export default function AgreementPanel({ invoice, onClose }) {
               {a.status === "Cancelled" && <Button size="small" variant="outlined" sx={btn} onClick={() => recreate(a)}>Create new from this</Button>}
             </Stack>
           </Box>
-        ))}
+          );
+        })}
         {agreements.some((a) => a.status === "Generated") && (
-          <Alert severity="warning" sx={{ mt: 1 }}>Not signed yet. A case officer can be assigned only after the signed copy is uploaded.</Alert>
+          <Alert severity="warning" sx={{ mt: 1 }}>Not signed yet. Copy the token link to let the client sign online, or upload a signed copy. A case officer can be assigned after signature.</Alert>
         )}
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 1.5 }}>
         <Button onClick={onClose} sx={btn}>Close</Button>
-        {!loading && !hasLive && services.length > 0 && (
+        {!loading && services.length > 0 && (
           <Button variant="contained" onClick={() => setDlg({ type: "pick" })}
             sx={{ ...btn, bgcolor: TEAL, "&:hover": { bgcolor: "#095a54" } }}>
             Create Agreement
@@ -217,7 +270,7 @@ export default function AgreementPanel({ invoice, onClose }) {
 
       {dlg?.type === "pick" && (
         <Dialog open onClose={() => setDlg(null)} maxWidth="xs" fullWidth>
-          <DialogTitle>Choose the service</DialogTitle>
+          <DialogTitle>Choose the agreement</DialogTitle>
           <DialogContent>
             <Stack spacing={1} sx={{ pt: 1 }}>
               {services.map((s) => (

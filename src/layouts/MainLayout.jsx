@@ -29,7 +29,6 @@ const MainLayout = () => {
             <Sidebar
   activePage={page}
   setPage={(value) => {
-    console.log("Clicked =", value);
     setPage(value);
   }}
 />
