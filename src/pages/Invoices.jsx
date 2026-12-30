@@ -264,9 +264,7 @@ const filtered = normalizedInvoices
                   <Button size="small" onClick={() => handleDownloadPdf(inv.id, inv.customerName)}>
                     Download PDF
                   </Button>
-                  {inv.status === "Approved" && (
-                    <Button size="small" onClick={() => setAgreementFor(inv)}>Agreement</Button>
-                  )}
+                  <Button size="small" onClick={() => setAgreementFor(inv)}>Agreement</Button>
                 </TableCell>
               </TableRow>
             ))}
@@ -385,6 +383,9 @@ const filtered = normalizedInvoices
 
         <DialogActions>
           <Button onClick={() => setViewOpen(false)}>Close</Button>
+          {selected && (
+            <Button onClick={() => { setViewOpen(false); setAgreementFor(selected); }}>Agreement</Button>
+          )}
         </DialogActions>
       </Dialog>
       {agreementFor && <AgreementPanel invoice={agreementFor} onClose={() => setAgreementFor(null)} />}
