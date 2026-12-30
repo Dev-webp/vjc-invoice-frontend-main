@@ -284,7 +284,7 @@ function ConsultantSignatureTypeDialog({ open, onClose, onUse, returnFocusRef })
   );
 }
 
-export default function AgreementDialog({ lead, invoices, services, agreementId, serviceKeyHint, invoiceIdHint, onClose, onChanged }) {
+export default function AgreementDialog({ lead, invoices, services, agreementId, serviceKeyHint, invoiceIdHint, allowUnmappedTemplate = false, onClose, onChanged }) {
   const [step, setStep] = useState(agreementId ? "form" : "pick");
   const [invoiceId, setInvoiceId] = useState(invoiceIdHint || invoices[0]?.id || "");
   const [serviceKey, setServiceKey] = useState(serviceKeyHint || services[0]?.service_key || "");
@@ -324,7 +324,7 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
   useEffect(() => {
     if (step !== "pick" || !invoiceId || !serviceKey) return undefined;
     let active = true;
-    call(`/prefill?invoice_id=${invoiceId}&service_key=${encodeURIComponent(serviceKey)}&list_only=true`)
+    call(`/prefill?invoice_id=${invoiceId}&service_key=${encodeURIComponent(serviceKey)}&list_only=true&allow_unmapped_template=${allowUnmappedTemplate}`)
       .then((result) => {
         if (!active) return;
         if (!Array.isArray(result.applicants) || !Array.isArray(result.service_lines)) {
@@ -348,7 +348,7 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
       })
       .catch((e) => { if (active) setErr(e.message); });
     return () => { active = false; };
-  }, [step, invoiceId, serviceKey]);
+  }, [step, invoiceId, serviceKey, allowUnmappedTemplate]);
 
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const applyGeneratedSignature = (dataUrl, error) => {
@@ -444,7 +444,7 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
   const start = async () => {
     setBusy(true); setErr("");
     try {
-      const p = await call(`/prefill?invoice_id=${invoiceId}&service_key=${encodeURIComponent(serviceKey)}&applicant_index=${applicantIndex}&service_line_key=${encodeURIComponent(serviceLineKey)}`);
+      const p = await call(`/prefill?invoice_id=${invoiceId}&service_key=${encodeURIComponent(serviceKey)}&applicant_index=${applicantIndex}&service_line_key=${encodeURIComponent(serviceLineKey)}&allow_unmapped_template=${allowUnmappedTemplate}`);
       if (p.existing) {
         if (p.existing.status === "Draft") { setId(p.existing.id); const v = await call(`/${p.existing.id}`); apply(v); setStep("form"); }
         else setErr(`An agreement already exists for this applicant and service (${p.existing.agreement_no || p.existing.status}).`);
@@ -468,6 +468,7 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
           service_key: serviceKey,
           applicant_index: applicantIndex,
           service_line_key: serviceLineKey,
+          allow_unmapped_template: allowUnmappedTemplate,
           fields: f,
         } });
       setId(v.agreement.id); apply(v); onChanged?.();
@@ -528,7 +529,9 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
         {step === "pick" && (
           <Stack spacing={2} sx={{ pt: 1 }}>
             <Typography variant="body2" color="text.secondary">
-              Choose the agreement template linked to an invoice service, then select its assigned applicant and service line. Create one agreement for each service line.
+              {allowUnmappedTemplate
+                ? "No template is mapped to this service line. Choose the appropriate agreement template, then select an assigned applicant and unmapped invoice line."
+                : "Choose the agreement template linked to an invoice service, then select its assigned applicant and service line. Create one agreement for each service line."}
             </Typography>
             {invoices.length > 1 && (
               <TextField select size="small" label="Invoice" value={invoiceId} onChange={(e) => {

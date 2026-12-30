@@ -88,6 +88,8 @@ function CancelDialog({ agreement, onClose, onDone }) {
 export default function AgreementPanel({ invoice, onClose }) {
   const [agreements, setAgreements] = useState([]);
   const [services, setServices] = useState([]);
+  const [fallbackServices, setFallbackServices] = useState([]);
+  const [unmappedServiceLineKeys, setUnmappedServiceLineKeys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [dlg, setDlg] = useState(null); // { type: 'form'|'upload'|'cancel'|'pick', agreement? }
@@ -103,15 +105,27 @@ export default function AgreementPanel({ invoice, onClose }) {
 
   const load = useCallback(async () => {
     try {
-      const [a, s] = await Promise.all([call(`?invoice_id=${invoice.id}`), call(`/services?invoice_id=${invoice.id}`)]);
-      setAgreements(a.agreements || []); setServices(s.services || []); setErr("");
+      const [a, options] = await Promise.all([call(`?invoice_id=${invoice.id}`), call(`/services?invoice_id=${invoice.id}`)]);
+      setAgreements(a.agreements || []);
+      setServices(options.services || []);
+      setFallbackServices(options.all_services || []);
+      setUnmappedServiceLineKeys(options.unmapped_service_line_keys || []);
+      setErr("");
     } catch (x) { setErr(x.message); }
     setLoading(false);
   }, [invoice.id]);
   useEffect(() => {
     let live = true;
     Promise.all([call(`?invoice_id=${invoice.id}`), call(`/services?invoice_id=${invoice.id}`)])
-      .then(([a, s]) => { if (live) { setAgreements(a.agreements || []); setServices(s.services || []); setErr(""); } })
+      .then(([a, options]) => {
+        if (live) {
+          setAgreements(a.agreements || []);
+          setServices(options.services || []);
+          setFallbackServices(options.all_services || []);
+          setUnmappedServiceLineKeys(options.unmapped_service_line_keys || []);
+          setErr("");
+        }
+      })
       .catch((x) => { if (live) setErr(x.message); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
@@ -164,7 +178,9 @@ export default function AgreementPanel({ invoice, onClose }) {
   const btn = { textTransform: "none" };
   const invoiceForForm = [{ id: invoice.id, invoice_number: invoice.invoiceNo || invoice.id, total_amount: invoice.grandTotal }];
   const mappedServiceKeys = new Set(services.map((service) => service.service_key));
-  const agreementHasServiceMismatch = (agreement) => !mappedServiceKeys.has(agreement.service_key);
+  const agreementHasServiceMismatch = (agreement) => !mappedServiceKeys.has(agreement.service_key)
+    && !(agreement.fields?.manual_template_override
+      && unmappedServiceLineKeys.includes(agreement.service_line_key));
   const hasServiceMismatch = agreements.some((agreement) =>
     agreement.status !== "Cancelled" && agreementHasServiceMismatch(agreement));
 
@@ -182,9 +198,14 @@ export default function AgreementPanel({ invoice, onClose }) {
         {!loading && agreements.length === 0 && (
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>No agreement yet for this invoice.</Typography>
         )}
-        {!loading && services.length === 0 && (
+        {!loading && services.length === 0 && unmappedServiceLineKeys.length > 0 && (
           <Alert severity="warning" sx={{ mb: 2 }}>
-            No agreement template is mapped to this invoice's service lines. Ask a chairman to map each service in Services before creating an agreement.
+            No agreement template is mapped to these invoice service lines. You can choose a template manually for an unmapped line; mapped lines still require their assigned template.
+          </Alert>
+        )}
+        {!loading && services.length === 0 && unmappedServiceLineKeys.length === 0 && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            No agreement template is mapped to this invoice’s service lines. Ask a chairman to review the service mappings.
           </Alert>
         )}
         {agreements.map((a) => {
@@ -266,6 +287,12 @@ export default function AgreementPanel({ invoice, onClose }) {
             Create Agreement
           </Button>
         )}
+        {!loading && unmappedServiceLineKeys.length > 0 && (
+          <Button variant="outlined" onClick={() => setDlg({ type: "form", allowUnmappedTemplate: true })}
+            sx={btn}>
+            Choose template manually
+          </Button>
+        )}
       </DialogActions>
 
       {dlg?.type === "pick" && (
@@ -284,10 +311,11 @@ export default function AgreementPanel({ invoice, onClose }) {
         <AgreementDialog
           lead={{ lead_name: invoice.customerName }}
           invoices={invoiceForForm}
-          services={services}
+          services={dlg.allowUnmappedTemplate ? fallbackServices : services}
           agreementId={dlg.agreement?.id}
           serviceKeyHint={dlg.agreement?.service_key || dlg.serviceKey}
           invoiceIdHint={invoice.id}
+          allowUnmappedTemplate={Boolean(dlg.allowUnmappedTemplate)}
           onClose={() => setDlg(null)}
           onChanged={load}
         />
