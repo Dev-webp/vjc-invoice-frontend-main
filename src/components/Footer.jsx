@@ -21,11 +21,11 @@ function Footer() {
       <Grid
         container
         spacing={6}
-        alignItems="flex-start"
+        sx={{ alignItems: "flex-start" }}
       >
         {/* Left Section */}
 
-        <Grid item xs={12} md={6}>
+        <Grid xs={12} md={6}>
           <Typography
             variant="h4"
             fontWeight="700"
@@ -67,7 +67,7 @@ function Footer() {
 
         {/* Product */}
 
-        <Grid item xs={6} md={3}>
+        <Grid xs={6} md={3}>
           <Typography
             variant="h6"
             fontWeight="bold"
@@ -101,7 +101,7 @@ function Footer() {
 
         {/* Support */}
 
-        <Grid item xs={6} md={3}>
+        <Grid xs={6} md={3}>
           <Typography
             variant="h6"
             fontWeight="bold"

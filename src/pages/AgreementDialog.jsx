@@ -8,6 +8,11 @@ import {
 import { call, fetchFile } from "./agreementApi";
 import { formatIndian } from "./amountWords";
 
+const formatPaise = (value) => `₹${(Number(value || 0) / 100).toLocaleString("en-IN", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})}`;
+
 // Optional lines: the consultant can switch a line off if the client has no such detail.
 const OPTIONAL = [
   ["father_name", "show_father_name", "S/O (father's name)"],
@@ -696,18 +701,38 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
             <Box>
               <Typography fontWeight={700} sx={{ mb: 1 }}>Approved invoice amounts</Typography>
               <Alert severity="info" sx={{ mb: 1.5 }}>
-                Service charges, approved discounts, GST, payments received, payment dates, outstanding balance and due dates are fetched from the approved invoice and payment records. For legacy paid invoices without a receipt date, the invoice date is used.
+                Service charges, approved discounts and codes, Visa / Third-Party Charges, GST, payments received, payment dates, outstanding balance and due dates are fetched from the approved invoice and payment records. For legacy paid invoices without a receipt date, the invoice date is used.
               </Alert>
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
                 {[
-                  ["service_charges", "Service charges"],
-                  ["approved_discount", "Approved discount"],
-                  ["gst_amount", "GST"],
-                  ["payments_received", "Payments received"],
-                  ["outstanding_balance", "Outstanding balance"],
-                ].map(([key, label]) => (
-                  <TextField key={key} size="small" fullWidth label={`${label} (₹)`} value={formatIndian(f[key] ?? 0)} disabled />
+                  ["standard_service_fee_paise", "VJC Standard Service Fee", "service_charges"],
+                  ["approved_discount_paise", "Approved Discount", "approved_discount"],
+                  ["visa_third_party_charges_paise", "Visa / Third-Party Charges", "visa_third_party_charges"],
+                  ["net_service_fee_paise", "Net VJC Service Fee", "service_charges"],
+                  ["taxable_value_paise", "Taxable Value", "service_charges"],
+                  ["gst_amount_paise", f.invoice_breakdown?.gst_label || "Applicable GST", "gst_amount"],
+                  ["total_amount_paise", "Total amount", "total_amount"],
+                  ["payments_received_paise", "Payments received", "payments_received"],
+                  ["outstanding_balance_paise", "Outstanding balance", "outstanding_balance"],
+                ].map(([key, label, fallbackKey]) => (
+                  <TextField
+                    key={key}
+                    size="small"
+                    fullWidth
+                    label={label}
+                    value={f.invoice_breakdown?.[key] != null
+                      ? formatPaise(f.invoice_breakdown[key])
+                      : `₹${formatIndian(f[fallbackKey] ?? 0)}`}
+                    disabled
+                  />
                 ))}
+                <TextField
+                  size="small"
+                  fullWidth
+                  label="Approved discount code"
+                  value={f.approved_discount_code || "—"}
+                  disabled
+                />
                 <TextField
                   size="small"
                   fullWidth
@@ -725,7 +750,6 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
                     : ""}
                   disabled
                 />
-                <TextField size="small" fullWidth label="Total payable (₹)" value={formatIndian(f.total_amount ?? 0)} disabled />
               </Box>
             </Box>
 
