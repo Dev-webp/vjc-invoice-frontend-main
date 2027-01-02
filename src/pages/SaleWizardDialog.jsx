@@ -5,6 +5,7 @@ import {
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import AddIcon from "@mui/icons-material/Add";
+import { REFUND_POLICY_PARAGRAPHS } from "../utils/refundPolicy";
 
 const API = import.meta.env.VITE_API_URL || import.meta.env.VITE_INVOICE_API_URL || "https://invoice.vjcoverseas.com/api";
 const TEAL = "#0f9b8e";
@@ -39,7 +40,7 @@ const discountPax = (request, fallback = "") => {
     service_line_keys: [],
   }));
 };
-// Additional fee items for a service (any number, set by management in Service Master). No GST, no discount.
+// Catalog additional charges are shown separately and are not discounted or taxed.
 const serviceAddons = (service) => (Array.isArray(service?.addons) ? service.addons : []);
 
 // Which of this service's Additional fee items an approved request already has (matched by name).
@@ -128,7 +129,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
   const [inv, setInv] = useState({
     invType: "Excluding Tax", currency: "INR", date: todayStr(), stateBy: "",
     serviceId: "", fee: "", disc: "0", desc: "", payMode: "", taxType: "AUTO",
-    paid: "", due: "", ref: "", proof: null,
+    paid: "", paidDate: todayStr(), due: "", ref: "", proof: null,
   });
   const [primaryApplicantType, setPrimaryApplicantType] = useState("Main Applicant");
   const [primaryQuantity, setPrimaryQuantity] = useState(1);
@@ -143,15 +144,27 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
   const [pass, setPass] = useState([]);
   const [addons, setAddons] = useState({});
   const [errors, setErrors] = useState({});
+  const [refundPolicyAcknowledged, setRefundPolicyAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(null);
 
-  const setC = (k) => (e) => setCust((p) => ({ ...p, [k]: e.target.value }));
-  const setI = (k) => (e) => setInv((p) => ({ ...p, [k]: e.target.value }));
+  const setC = (k) => (e) => {
+    setCust((p) => ({ ...p, [k]: e.target.value }));
+    setRefundPolicyAcknowledged(false);
+  };
+  const setI = (k) => (e) => {
+    setInv((p) => ({ ...p, [k]: e.target.value }));
+    if (k === "paid") setRefundPolicyAcknowledged(false);
+  };
+  const handleClose = () => {
+    setRefundPolicyAcknowledged(false);
+    onClose?.();
+  };
   const changeService = (e) => {
     const serviceId = e.target.value;
     const service = services.find((s) => String(s.id) === String(serviceId));
     setAddons({});
+    setRefundPolicyAcknowledged(false);
     setInv((p) => ({ ...p, serviceId, fee: service?.price ? String(service.price) : "" }));
     setPrimaryQuantity(1);
     setPreview(null);
@@ -239,6 +252,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
   ) || null;
 
   const applyApprovedDiscount = (discountId) => {
+    setRefundPolicyAcknowledged(false);
     setSelectedDiscountId(discountId);
     const request = availableDiscounts.find((r) => String(r.id) === String(discountId));
     if (!request) return;
@@ -277,7 +291,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
   const custState = activeCustomer?.state || cust.state;
 
   // ── Calculation (display only — server recomputes on save) ──
-  // Ticked Additional fee lines for the chosen service (amounts from Service Master).
+  // Ticked additional-charge lines for the chosen service.
   const primaryRow = services.find((s) => String(s.id) === String(inv.serviceId));
   const selectedAddons = selectedDiscount
     ? addonsFromRequest(primaryRow, selectedDiscount.pass_through_expenses)
@@ -306,9 +320,12 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
       ? Number(selectedDiscount.approved_paise ?? selectedDiscount.requested_paise)
       : Math.round(gross * Math.min(Math.max(parseFloat(inv.disc) || 0, 0), 100) / 100);
     const net = selectedDiscount ? fee - disc + exT : gross - disc;
+    const rateConfigured = selectedDiscount
+      ? selectedDiscount.gst_rate_bp !== null && selectedDiscount.gst_rate_bp !== undefined
+      : primaryRow?.gst_rate_bp !== null && primaryRow?.gst_rate_bp !== undefined;
     const rate = selectedDiscount
       ? Number(selectedDiscount.gst_rate_bp) / 100
-      : inv.payMode === "Cash" ? 0 : 18;
+      : rateConfigured ? Number(primaryRow.gst_rate_bp) / 100 : 0;
     let tax, base, tot;
     if (inv.invType === "Including Tax") {
       if (selectedDiscount) {
@@ -333,7 +350,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
     const grand = tot + passT, paid = Math.round((parseFloat(inv.paid) || 0) * 100);
     return {
       fee, serviceTotal: fee + otherServicePaise, exT, passT, gross, disc, net,
-      rate, base, tax, ig, cg, sg, grand, paid, bal: Math.max(grand - paid, 0), inter, tt,
+      rate, rateConfigured, base, tax, ig, cg, sg, grand, paid, bal: Math.max(grand - paid, 0), inter, tt,
     };
   })();
 
@@ -405,12 +422,22 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
     }
     if (allocationProblems.length) e.allocations = allocationProblems.join(". ");
     if (!(calc.fee > 0)) e.fee = "Total amount is required";
+    const paidInput = String(inv.paid || "").trim();
+    const paidValue = paidInput ? Number(paidInput) : 0;
+    if (!Number.isFinite(paidValue) || paidValue < 0 || calc.paid > calc.grand) {
+      e.paid = "Paid amount must be between zero and the invoice total";
+    }
     if (!inv.stateBy) e.stateBy = "State By is required";
     const d = parseFloat(inv.disc || 0);
     if (d < 0 || d > 100) e.disc = "Discount must be 0 to 100";
+    if (!calc.rateConfigured) e.taxRate = "GST rate must be configured for the selected service";
     if (!inv.payMode) e.payMode = "Payment mode is required";
-    if (inv.payMode !== "Cash" && !inv.ref?.trim()) e.ref = "Reference number is required";
-    if (inv.payMode !== "Cash" && !inv.proof) e.proof = "Attach the payment proof";
+    if (calc.paid > 0 && inv.payMode !== "Cash" && !inv.ref?.trim()) e.ref = "Reference number is required";
+    if (calc.paid > 0 && inv.payMode !== "Cash" && !inv.proof) e.proof = "Attach the payment proof";
+    if (calc.paid > 0 && !inv.paidDate) e.paidDate = "Payment date is required";
+    if (calc.paid > 0 && !refundPolicyAcknowledged) {
+      e.refundPolicyAcknowledged = "Confirm the customer's acceptance before recording payment";
+    }
     if (calc.bal > 0 && !inv.due) e.due = "Due date is required while a balance remains";
     if (calc.bal > 0 && inv.due && inv.due < inv.date) e.due = "Due date cannot be before invoice date";
     setErrors(e);
@@ -483,6 +510,8 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
           item_id: inv.serviceId || null,
           invoice_type: inv.invType, currency: inv.currency, invoice_date: inv.date,
           payment_mode: inv.payMode, reference_no: inv.ref || null,
+          payment_date: inv.paidDate || null,
+          refund_policy_acknowledged: refundPolicyAcknowledged,
           items: [
             ...serviceItems,
             ...extra.filter((r) => r.d || r.a).map((r) => ({ description: r.d || "Additional Service", amount: Number(r.a || 0), taxable: true })),
@@ -514,7 +543,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
       if (!d.success) throw new Error(d.message || "Invoice creation failed");
       alert("✅ Invoice created and sent for chairman approval!");
       onSuccess?.();
-      onClose?.();
+      handleClose();
     } catch (err) {
       alert("❌ " + err.message);
     } finally {
@@ -535,12 +564,12 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
   const grid = { display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: "14px 16px" };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth
+    <Dialog open={open} onClose={handleClose} maxWidth="lg" fullWidth
       PaperProps={{ sx: { borderRadius: 3, maxHeight: "92vh" } }}>
       {/* Teal header like the prototype */}
       <Box sx={{ bgcolor: TEAL, color: "#fff", px: 3, py: 1.5, display: "flex", justifyContent: "space-between", alignItems: "center", borderRadius: "12px 12px 0 0" }}>
         <Typography sx={{ fontSize: 18, fontWeight: 700 }}>Create Client Invoices</Typography>
-        <IconButton onClick={onClose} sx={{ color: "#fff" }}><CloseIcon /></IconButton>
+        <IconButton onClick={handleClose} sx={{ color: "#fff" }}><CloseIcon /></IconButton>
       </Box>
 
       <Box sx={{ display: "flex", gap: 2.5, p: 3, overflowY: "auto" }}>
@@ -551,6 +580,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
             <F label="Client Name" required error={errors.cid}>
               <TextField select fullWidth size="small" value={mode === "existing" ? cid : "__new"}
                 onChange={(e) => {
+                  setRefundPolicyAcknowledged(false);
                   if (e.target.value === "__new") { setMode("new"); setCid(""); }
                   else { setMode("existing"); setCid(e.target.value); }
                 }}
@@ -634,7 +664,7 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
                 {selectedDiscount ? (
                   <Alert severity="info" sx={{ mt: 1 }}>
                     <b>Using approval {selectedDiscount.discount_code || `#${selectedDiscount.id}`}.</b> The service, fee, discount,
-                    GST rate and pricing mode are fixed by this approval. You can still tick Additional fee items (in Invoice details) and add
+                    GST rate and pricing mode are fixed by this approval. You can still tick Additional Service Charges (in Invoice details) and add
                     other lines.
                   </Alert>
                 ) : (
@@ -817,12 +847,12 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
             <RowEditor rows={extra} onChange={setExtra} disabled={!!selectedDiscount} />
 
             <Box sx={{ mb: 0.5, mt: 2 }}>
-              <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Additional fee (optional — no GST, no discount)</Typography>
-              <Typography sx={{ fontSize: 12, color: "text.secondary" }}>Tick only what the client needs. Amounts are set in Service Master.</Typography>
+              <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Additional Service Charges (non-taxable)</Typography>
+              <Typography sx={{ fontSize: 12, color: "text.secondary" }}>Tick the charges the client needs. These catalog charges are shown separately and excluded from GST.</Typography>
             </Box>
             {!inv.serviceId && <Typography sx={{ fontSize: 12, color: "text.secondary" }}>Select a service first.</Typography>}
             {inv.serviceId && serviceAddons(primaryRow).length === 0 && (
-              <Typography sx={{ fontSize: 12, color: "text.secondary" }}>No Additional fee items are set for this service in Service Master.</Typography>
+              <Typography sx={{ fontSize: 12, color: "text.secondary" }}>No Additional Service Charges are set for this service in Service Master.</Typography>
             )}
             {serviceAddons(primaryRow).map((a) => {
               const key = String(a.id);
@@ -852,22 +882,27 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
                 </TextField>
               </F>
               <F label="Invoice Amount"><TextField fullWidth size="small" value={money(calc.net)} disabled /></F>
-              <F label="TAX (%)"><TextField fullWidth size="small" value={`${calc.rate}%`} disabled /></F>
+              <F label="TAX (%)" error={errors.taxRate}><TextField fullWidth size="small" value={calc.rateConfigured ? `${calc.rate}%` : "Not configured"} disabled /></F>
               <F label="TAX Amount"><TextField fullWidth size="small" value={money(calc.tax)} disabled /></F>
               <F label="Grand Total"><TextField fullWidth size="small" value={money(calc.grand)} disabled /></F>
               <F label="Paid Amount" error={errors.paid}>
                 <TextField fullWidth size="small" value={inv.paid} onChange={setI("paid")} placeholder="0" />
               </F>
+              {calc.paid > 0 && (
+                <F label="Payment Date" required error={errors.paidDate}>
+                  <TextField fullWidth size="small" type="date" value={inv.paidDate} onChange={setI("paidDate")} InputLabelProps={{ shrink: true }} />
+                </F>
+              )}
               <F label="Balance Amount"><TextField fullWidth size="small" value={money(calc.bal)} disabled /></F>
               <F label="Due Date" error={errors.due} hint="Required while a balance remains">
                 <TextField fullWidth size="small" type="date" value={inv.due} onChange={setI("due")} InputLabelProps={{ shrink: true }} />
               </F>
-              {inv.payMode !== "Cash" && (
+              {calc.paid > 0 && inv.payMode !== "Cash" && (
                 <F label="Reference / UTR Number" required error={errors.ref}>
                   <TextField fullWidth size="small" value={inv.ref} onChange={setI("ref")} />
                 </F>
               )}
-              {inv.payMode !== "Cash" && (
+              {calc.paid > 0 && inv.payMode !== "Cash" && (
                 <F label="Payment Proof" required error={errors.proof} full>
                   <Button variant="outlined" component="label" size="small" sx={{ textTransform: "none" }}>
                     {inv.proof ? inv.proof.name : "Choose file"}
@@ -876,9 +911,30 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
                 </F>
               )}
             </Box>
+            {calc.paid > 0 && (
+              <Box sx={{ mt: 2 }}>
+                <Alert severity="info">
+                  <Typography sx={{ fontWeight: 700, mb: 0.5 }}>Payment, Cancellation &amp; Refund Policy</Typography>
+                  {REFUND_POLICY_PARAGRAPHS.map((paragraph) => (
+                    <Typography key={paragraph} variant="body2" sx={{ mt: 0.5 }}>{paragraph}</Typography>
+                  ))}
+                </Alert>
+                <FormControlLabel
+                  sx={{ mt: 1, alignItems: "flex-start" }}
+                  control={<Checkbox checked={refundPolicyAcknowledged}
+                    onChange={(e) => setRefundPolicyAcknowledged(e.target.checked)} />}
+                  label="I confirm the customer received and accepted this policy before making this payment."
+                />
+                {errors.refundPolicyAcknowledged && (
+                  <Typography variant="caption" color="error" display="block">
+                    {errors.refundPolicyAcknowledged}
+                  </Typography>
+                )}
+              </Box>
+            )}
             <Panel>
               <Typography variant="body2" color="text.secondary">
-                GST is {calc.rate}% for {inv.payMode || "selected"} payments, charged as {calc.inter ? "IGST" : "CGST and SGST"}.
+                GST is based on the selected service, not the payment mode. {calc.rateConfigured ? `${calc.rate}%` : "A GST rate must be configured"} is charged as {calc.inter ? "IGST" : "CGST and SGST"}.
               </Typography>
             </Panel>
           </Section>
@@ -894,14 +950,14 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
             ["Lead", lead?.lead_name || "—"],
             ["Customer", activeCustomer?.name || cust.name || "Not set"],
             ["Service lines", `${1 + otherServiceLines.length}`],
-            ["Service fees", money(calc.serviceTotal)],
-            calc.exT ? ["Additional services", money(calc.exT)] : null,
-            calc.disc ? ["Discount", `− ${money(calc.disc)}`] : null,
-            ["Invoice amount", money(calc.net)],
+            ["Standard service fee", money(calc.gross)],
+            calc.disc ? [selectedDiscount ? "Approved discount" : "Discount", `− ${money(calc.disc)}`] : null,
+            ["Net service fee", money(calc.net)],
+            ["Taxable value", money(calc.base)],
             [calc.inter ? `IGST (${calc.rate}%)` : `CGST + SGST (${calc.rate}%)`, money(calc.tax)],
-            calc.passT ? ["Additional fee (no GST)", money(calc.passT)] : null,
+            calc.passT ? ["Additional Service Charges (non-taxable)", money(calc.passT)] : null,
             ["Grand total", money(calc.grand), true],
-            ["Paid", money(calc.paid)],
+            calc.paid ? ["Payments received", money(calc.paid)] : null,
           ].filter(Boolean).map(([l, v, strong]) => (
             <Box key={l} sx={{ display: "flex", justifyContent: "space-between", py: 0.4, borderBottom: `1px dashed ${PANELB}` }}>
               <Typography variant="body2" color="text.secondary">{l}</Typography>
@@ -909,15 +965,17 @@ export default function SaleWizardDialog({ open, onClose, lead, approvedDiscount
             </Box>
           ))}
           <Box sx={{ display: "flex", justifyContent: "space-between", py: 0.8, mt: 0.5, bgcolor: "#e3f2fd", borderRadius: 1, px: 1 }}>
-            <Typography variant="body2" fontWeight={700}>Balance</Typography>
-            <Typography variant="body2" fontWeight={700} color="#0d47a1">{money(calc.bal)}</Typography>
+            <Typography variant="body2" fontWeight={700}>Outstanding balance</Typography>
+            <Typography variant="body2" fontWeight={700} color="#0d47a1">
+              {calc.bal === 0 ? "Fully Paid" : money(calc.bal)}
+            </Typography>
           </Box>
         </Box>
       </Box>
 
       {/* Footer buttons like the prototype: red Close + teal Create */}
       <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1.5, px: 3, py: 2, borderTop: "1px solid #eee" }}>
-        <Button variant="contained" onClick={onClose} disabled={busy}
+        <Button variant="contained" onClick={handleClose} disabled={busy}
           sx={{ bgcolor: "#e57373", "&:hover": { bgcolor: "#ef5350" }, px: 3, textTransform: "uppercase" }}>
           Close
         </Button>

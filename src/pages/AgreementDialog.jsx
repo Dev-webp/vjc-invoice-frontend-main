@@ -8,6 +8,11 @@ import {
 import { call, fetchFile } from "./agreementApi";
 import { formatIndian } from "./amountWords";
 
+const formatPaise = (value) => `₹${(Number(value || 0) / 100).toLocaleString("en-IN", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})}`;
+
 // Optional lines: the consultant can switch a line off if the client has no such detail.
 const OPTIONAL = [
   ["father_name", "show_father_name", "S/O (father's name)"],
@@ -284,7 +289,7 @@ function ConsultantSignatureTypeDialog({ open, onClose, onUse, returnFocusRef })
   );
 }
 
-export default function AgreementDialog({ lead, invoices, services, agreementId, serviceKeyHint, invoiceIdHint, onClose, onChanged }) {
+export default function AgreementDialog({ lead, invoices, services, agreementId, serviceKeyHint, invoiceIdHint, allowUnmappedTemplate = false, onClose, onChanged }) {
   const [step, setStep] = useState(agreementId ? "form" : "pick");
   const [invoiceId, setInvoiceId] = useState(invoiceIdHint || invoices[0]?.id || "");
   const [serviceKey, setServiceKey] = useState(serviceKeyHint || services[0]?.service_key || "");
@@ -324,7 +329,7 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
   useEffect(() => {
     if (step !== "pick" || !invoiceId || !serviceKey) return undefined;
     let active = true;
-    call(`/prefill?invoice_id=${invoiceId}&service_key=${encodeURIComponent(serviceKey)}&list_only=true`)
+    call(`/prefill?invoice_id=${invoiceId}&service_key=${encodeURIComponent(serviceKey)}&list_only=true&allow_unmapped_template=${allowUnmappedTemplate}`)
       .then((result) => {
         if (!active) return;
         if (!Array.isArray(result.applicants) || !Array.isArray(result.service_lines)) {
@@ -348,7 +353,7 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
       })
       .catch((e) => { if (active) setErr(e.message); });
     return () => { active = false; };
-  }, [step, invoiceId, serviceKey]);
+  }, [step, invoiceId, serviceKey, allowUnmappedTemplate]);
 
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const applyGeneratedSignature = (dataUrl, error) => {
@@ -444,7 +449,7 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
   const start = async () => {
     setBusy(true); setErr("");
     try {
-      const p = await call(`/prefill?invoice_id=${invoiceId}&service_key=${encodeURIComponent(serviceKey)}&applicant_index=${applicantIndex}&service_line_key=${encodeURIComponent(serviceLineKey)}`);
+      const p = await call(`/prefill?invoice_id=${invoiceId}&service_key=${encodeURIComponent(serviceKey)}&applicant_index=${applicantIndex}&service_line_key=${encodeURIComponent(serviceLineKey)}&allow_unmapped_template=${allowUnmappedTemplate}`);
       if (p.existing) {
         if (p.existing.status === "Draft") { setId(p.existing.id); const v = await call(`/${p.existing.id}`); apply(v); setStep("form"); }
         else setErr(`An agreement already exists for this applicant and service (${p.existing.agreement_no || p.existing.status}).`);
@@ -468,6 +473,7 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
           service_key: serviceKey,
           applicant_index: applicantIndex,
           service_line_key: serviceLineKey,
+          allow_unmapped_template: allowUnmappedTemplate,
           fields: f,
         } });
       setId(v.agreement.id); apply(v); onChanged?.();
@@ -528,7 +534,9 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
         {step === "pick" && (
           <Stack spacing={2} sx={{ pt: 1 }}>
             <Typography variant="body2" color="text.secondary">
-              Choose the agreement template linked to an invoice service, then select its assigned applicant and service line. Create one agreement for each service line.
+              {allowUnmappedTemplate
+                ? "Choose any agreement template, then select an assigned applicant and invoice service line. Use this when no template is mapped or the mapped template is not the right one."
+                : "Choose the agreement template linked to an invoice service, then select its assigned applicant and service line. Create one agreement for each service line."}
             </Typography>
             {invoices.length > 1 && (
               <TextField select size="small" label="Invoice" value={invoiceId} onChange={(e) => {
@@ -693,18 +701,38 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
             <Box>
               <Typography fontWeight={700} sx={{ mb: 1 }}>Approved invoice amounts</Typography>
               <Alert severity="info" sx={{ mb: 1.5 }}>
-                Service charges, approved discounts, GST, payments received, payment dates, outstanding balance and due dates are fetched from the approved invoice and payment records. For legacy paid invoices without a receipt date, the invoice date is used.
+                Service charges, approved discounts and codes, Visa / Third-Party Charges, GST, payments received, payment dates, outstanding balance and due dates are fetched from the approved invoice and payment records. For legacy paid invoices without a receipt date, the invoice date is used.
               </Alert>
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
                 {[
-                  ["service_charges", "Service charges"],
-                  ["approved_discount", "Approved discount"],
-                  ["gst_amount", "GST"],
-                  ["payments_received", "Payments received"],
-                  ["outstanding_balance", "Outstanding balance"],
-                ].map(([key, label]) => (
-                  <TextField key={key} size="small" fullWidth label={`${label} (₹)`} value={formatIndian(f[key] ?? 0)} disabled />
+                  ["standard_service_fee_paise", "VJC Standard Service Fee", "service_charges"],
+                  ["approved_discount_paise", "Approved Discount", "approved_discount"],
+                  ["visa_third_party_charges_paise", "Visa / Third-Party Charges", "visa_third_party_charges"],
+                  ["net_service_fee_paise", "Net VJC Service Fee", "service_charges"],
+                  ["taxable_value_paise", "Taxable Value", "service_charges"],
+                  ["gst_amount_paise", f.invoice_breakdown?.gst_label || "Applicable GST", "gst_amount"],
+                  ["total_amount_paise", "Total amount", "total_amount"],
+                  ["payments_received_paise", "Payments received", "payments_received"],
+                  ["outstanding_balance_paise", "Outstanding balance", "outstanding_balance"],
+                ].map(([key, label, fallbackKey]) => (
+                  <TextField
+                    key={key}
+                    size="small"
+                    fullWidth
+                    label={label}
+                    value={f.invoice_breakdown?.[key] != null
+                      ? formatPaise(f.invoice_breakdown[key])
+                      : `₹${formatIndian(f[fallbackKey] ?? 0)}`}
+                    disabled
+                  />
                 ))}
+                <TextField
+                  size="small"
+                  fullWidth
+                  label="Approved discount code"
+                  value={f.approved_discount_code || "—"}
+                  disabled
+                />
                 <TextField
                   size="small"
                   fullWidth
@@ -722,7 +750,6 @@ export default function AgreementDialog({ lead, invoices, services, agreementId,
                     : ""}
                   disabled
                 />
-                <TextField size="small" fullWidth label="Total payable (₹)" value={formatIndian(f.total_amount ?? 0)} disabled />
               </Box>
             </Box>
 

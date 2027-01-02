@@ -139,7 +139,16 @@ const filtered = normalizedInvoices
       a.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      setError("Failed to download PDF.");
+      let message = err?.response?.data?.message || err?.message || "";
+      if (err?.response?.data instanceof Blob) {
+        const responseText = await err.response.data.text();
+        try {
+          message = JSON.parse(responseText).message || message;
+        } catch {
+          message = responseText || message;
+        }
+      }
+      setError(message ? `Failed to download PDF: ${message}` : "Failed to download PDF.");
     }
   };
 
@@ -167,7 +176,7 @@ const filtered = normalizedInvoices
           { label: "Partially Paid", value: partialCount,                 color: "#0288d1" },
           { label: "Outstanding",    value: formatPrice(outstanding),     color: "#ed6c02" },
         ].map((s) => (
-          <Grid item xs={12} md={3} key={s.label}>
+          <Grid xs={12} md={3} key={s.label}>
             <Card sx={{ borderLeft: `4px solid ${s.color}` }}>
               <CardContent sx={{ py: 1.5 }}>
                 <Typography color="text.secondary" variant="body2">{s.label}</Typography>
@@ -264,9 +273,7 @@ const filtered = normalizedInvoices
                   <Button size="small" onClick={() => handleDownloadPdf(inv.id, inv.customerName)}>
                     Download PDF
                   </Button>
-                  {inv.status === "Approved" && (
-                    <Button size="small" onClick={() => setAgreementFor(inv)}>Agreement</Button>
-                  )}
+                  <Button size="small" onClick={() => setAgreementFor(inv)}>Agreement</Button>
                 </TableCell>
               </TableRow>
             ))}
@@ -294,26 +301,26 @@ const filtered = normalizedInvoices
         {selected && (
           <DialogContent>
             <Grid container spacing={2} sx={{ mt: 1 }}>
-              <Grid item xs={6}>
+              <Grid xs={6}>
                 <Typography color="text.secondary">Customer</Typography>
                 <Typography fontWeight="bold">{selected.customerName}</Typography>
               </Grid>
-              <Grid item xs={6}>
+              <Grid xs={6}>
                 <Typography color="text.secondary">Status</Typography>
                 <Chip
                   label={selected.balanceAmount > 0 ? "Partially Paid" : "Paid"}
                   color={STATUS_COLOR[selected.status] || "default"}
                 />
               </Grid>
-              <Grid item xs={4}>
+              <Grid xs={4}>
                 <Typography color="text.secondary">Invoice Date</Typography>
                 <Typography>{selected.invoiceDate}</Typography>
               </Grid>
-              <Grid item xs={4}>
+              <Grid xs={4}>
                 <Typography color="text.secondary">Due Date</Typography>
                 <Typography>{selected.dueDate || "—"}</Typography>
               </Grid>
-              <Grid item xs={4}>
+              <Grid xs={4}>
                 <Typography color="text.secondary">Service Type</Typography>
                 <Typography>{selected.serviceType || "—"}</Typography>
               </Grid>
@@ -385,6 +392,9 @@ const filtered = normalizedInvoices
 
         <DialogActions>
           <Button onClick={() => setViewOpen(false)}>Close</Button>
+          {selected && (
+            <Button onClick={() => { setViewOpen(false); setAgreementFor(selected); }}>Agreement</Button>
+          )}
         </DialogActions>
       </Dialog>
       {agreementFor && <AgreementPanel invoice={agreementFor} onClose={() => setAgreementFor(null)} />}

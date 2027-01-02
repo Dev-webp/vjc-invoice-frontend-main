@@ -291,7 +291,6 @@ const cards = [
             <Grid container spacing={3}>
         {cards.map((card) => (
           <Grid
-            item
             xs={12}
             sm={6}
             md={3}

@@ -21,6 +21,7 @@ import AssignmentIndIcon from "@mui/icons-material/AssignmentInd";
 import SettingsIcon from "@mui/icons-material/Settings";
 import BuildIcon from "@mui/icons-material/Build";
 import SchoolIcon from "@mui/icons-material/School";
+import DescriptionIcon from "@mui/icons-material/Description";
 
 const API = import.meta.env.VITE_API_URL ||
   (['localhost', '127.0.0.1'].includes(window.location.hostname)
@@ -217,6 +218,7 @@ const Sidebar = ({ setPage, activePage }) => {
         { name: "Add Employee", icon: <BadgeIcon /> },
         { name: "Admin Settings", icon: <SettingsIcon /> },
         { name: "Technical Admin", icon: <BuildIcon /> },
+        { name: "Agreement Templates", icon: <DescriptionIcon /> },
       ]
         : [
         { name: "Dashboard", icon: <DashboardIcon /> },
@@ -230,10 +232,10 @@ const Sidebar = ({ setPage, activePage }) => {
         { name: "Payments Received", icon: <PaymentsIcon /> },
         { name: "Reports", icon: <AssessmentIcon /> },
       ];
-  // Admin Settings & Technical Admin are chairman-only — hide from MIS executives
+  // Admin Settings, Technical Admin, and agreement templates are chairman-only.
   const menuItems =
     user?.role === "mis-executive"
-      ? privilegedItems.filter((i) => i.name !== "Admin Settings" && i.name !== "Technical Admin")
+      ? privilegedItems.filter((i) => !["Admin Settings", "Technical Admin", "Agreement Templates"].includes(i.name))
       : privilegedItems;
       const nameToPermKey = {
     "Dashboard": "dashboard",

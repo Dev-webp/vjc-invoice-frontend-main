@@ -21,6 +21,7 @@ import AllEmployees from "../pages/AllEmployees.jsx";
 import AdminSettings from "../pages/AdminSettings.jsx";
 import DiscountApprovals from "../pages/DiscountApprovals.jsx";
 import Programs from "../pages/Programs.jsx";
+import AgreementTemplates from "../pages/AgreementTemplates.jsx";
 const MainLayout = () => {
   const [page, setPage] = useState("Dashboard");
 
@@ -75,6 +76,7 @@ const MainLayout = () => {
         )}
 
           {page === "Approved Invoices" && <Invoices />}
+          {page === "Agreement Templates" && <AgreementTemplates />}
 
           {page === "Rejected Invoices" && <RejectedInvoices />}
 

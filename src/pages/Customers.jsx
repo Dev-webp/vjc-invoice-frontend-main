@@ -127,8 +127,20 @@ function CustomerProfile({ customer, open, onClose, onCreateInvoice, onRecordPay
 function CustomerFormDialog({ open, onClose, onSave, initial, title }) {
   const [form, setForm] = useState(initial || EMPTY_FORM);
   const [errors, setErrors] = useState({});
+  const [contactChangeReason, setContactChangeReason] = useState("");
   const [services, setServices] = useState([]);
+  const isEdit = title.startsWith("Edit");
+  const currentRole = (() => {
+    try { return JSON.parse(localStorage.getItem("vjc_invoice_user") || "{}").role; }
+    catch { return ""; }
+  })();
+  const canEditContact = ["chairman", "mis-executive"].includes(String(currentRole || "").toLowerCase());
+  const contactChanged = isEdit && (
+    String(form.email || "").trim().toLowerCase() !== String(initial?.email || "").trim().toLowerCase()
+    || String(form.phone || "").trim() !== String(initial?.phone || "").trim()
+  );
   useEffect(() => { setForm(initial || EMPTY_FORM); }, [initial, open]);
+  useEffect(() => { setContactChangeReason(""); setErrors({}); }, [initial, open]);
   useEffect(() => {
   if (!open) return;
 
@@ -157,6 +169,9 @@ function CustomerFormDialog({ open, onClose, onSave, initial, title }) {
   if (!form.address?.trim()) newErrors.address = "Address is required";
   if (!form.city?.trim()) newErrors.city = "City is required";
   if (!form.state?.trim()) newErrors.state = "State is required";
+  if (contactChanged && contactChangeReason.trim().length < 5) {
+    newErrors.contact_change_reason = "Enter a reason of at least 5 characters";
+  }
 
   setErrors(newErrors);
 
@@ -209,8 +224,15 @@ function CustomerFormDialog({ open, onClose, onSave, initial, title }) {
     </MenuItem>
   ))}
 </TextField>
-<TextField fullWidth margin="normal" label="Phone" value={form.phone} onChange={set("phone")} error={!!errors.phone} helperText={errors.phone} />
-<TextField fullWidth margin="normal" label="Email" value={form.email} onChange={set("email")} error={!!errors.email} helperText={errors.email} />
+<TextField fullWidth margin="normal" label="Phone" value={form.phone} onChange={set("phone")}
+  disabled={isEdit && !canEditContact} error={!!errors.phone}
+  helperText={isEdit && !canEditContact ? "Only MIS or Chairman can change registered contact details" : errors.phone} />
+<TextField fullWidth margin="normal" label="Email" value={form.email} onChange={set("email")}
+  disabled={isEdit && !canEditContact} error={!!errors.email}
+  helperText={isEdit && !canEditContact ? "Only MIS or Chairman can change registered contact details" : errors.email} />
+{contactChanged && <TextField fullWidth required margin="normal" label="Reason for changing registered email/mobile"
+  value={contactChangeReason} onChange={(event) => setContactChangeReason(event.target.value)}
+  error={!!errors.contact_change_reason} helperText={errors.contact_change_reason} />}
 <TextField
   fullWidth
   margin="normal"
@@ -240,7 +262,7 @@ function CustomerFormDialog({ open, onClose, onSave, initial, title }) {
   variant="contained"
   onClick={() => {
     if (validateForm()) {
-      onSave(form);
+      onSave({ ...form, contact_change_reason: contactChangeReason.trim() });
       onClose();
     }
   }}
@@ -316,7 +338,6 @@ const [services, setServices] = useState([]);
   const [savingCustomer, setSavingCustomer] = useState(false);
   const [custErrors, setCustErrors] = useState({});
   // Service master pricing preview (server-computed; never trust client math)
-  const [selectedService, setSelectedService] = useState(null);
   const [pricePreview, setPricePreview] = useState(null);
 
   useEffect(() => {
@@ -369,7 +390,6 @@ const [services, setServices] = useState([]);
       state: "",
       notes: "",
     });
-    setSelectedService(null);
     setPricePreview(null);
   } else {
     setForm({ ...EMPTY_INVOICE_FORM });
@@ -472,7 +492,6 @@ useEffect(() => {
   const handleServiceChange = async (serviceName) => {
     set("serviceType")({ target: { value: serviceName } });
     const svc = services.find((s) => s.service_name === serviceName) || null;
-    setSelectedService(svc);
     setPricePreview(null);
     if (!svc) return;
     // Always prefill the fee from the service master, even if the price preview fails.
@@ -499,7 +518,16 @@ const taxType =
     ? (activeCustomer?.state === form.stateBy ? "CGST_SGST" : "IGST")
     : form.taxType;
 
-const taxPercent = form.paymentMode === "Cash" ? 0 : 18;  const extraServicesTotal = extraServices.reduce((s, x) => s + Number(x.amount || 0), 0);
+const catalogService = services.find((service) => service.service_name === form.serviceType) || null;
+const configuredRate = catalogService?.gst_rate_bp;
+const taxRateConfigured = configuredRate !== null
+  && configuredRate !== undefined
+  && configuredRate !== ""
+  && Number.isInteger(Number(configuredRate))
+  && Number(configuredRate) >= 0
+  && Number(configuredRate) <= 10000;
+const taxPercent = taxRateConfigured ? Number(configuredRate) / 100 : null;
+  const extraServicesTotal = extraServices.reduce((s, x) => s + Number(x.amount || 0), 0);
   const passThroughTotal = passThroughExpenses.reduce((s, x) => s + Number(x.amount || 0), 0); // NEW
   const totalAmountNum = Number(form.totalAmount || 0) + extraServicesTotal;
   // passThroughTotal ఇక్కడ కలవదు — GST calculation తర్వాత, direct గా Grand Total లో కలుస్తుంది
@@ -508,17 +536,21 @@ const taxPercent = form.paymentMode === "Cash" ? 0 : 18;  const extraServicesTot
   const paidAmountNum = Number(form.paidAmount || 0);
   const invoiceAmount = Math.max(totalAmountNum - discountNum, 0);
 
-  let taxAmount = 0;
-  let grandTotal = 0;
-  if (form.invoiceType === "Including Tax") {
-    taxAmount = invoiceAmount - invoiceAmount / (1 + taxPercent / 100);
-    grandTotal = invoiceAmount;
-  } else {
-    taxAmount = (invoiceAmount * taxPercent) / 100;
-    grandTotal = invoiceAmount + taxAmount;
+ let taxAmount = null;
+ let grandTotal = null;
+ if (taxPercent !== null) {
+   if (form.invoiceType === "Including Tax") {
+     taxAmount = invoiceAmount - invoiceAmount / (1 + taxPercent / 100);
+     grandTotal = invoiceAmount;
+   } else {
+     taxAmount = (invoiceAmount * taxPercent) / 100;
+     grandTotal = invoiceAmount + taxAmount;
+   }
   }
-const grandTotalWithPassThrough = grandTotal + passThroughTotal; // NEW
-  const balanceAmount = Math.max(grandTotalWithPassThrough - paidAmountNum, 0);
+ const grandTotalWithPassThrough = grandTotal === null ? null : grandTotal + passThroughTotal;
+ const balanceAmount = grandTotalWithPassThrough === null
+   ? null
+   : Math.max(grandTotalWithPassThrough - paidAmountNum, 0);
 
   // Show attachment field once paid amount has at least 1 digit
   const showAttachment = form.paidAmount && form.paidAmount.length > 0;
@@ -544,6 +576,10 @@ if (needsRef && !form.referenceNo?.trim()) errs.referenceNo = `${refLabel} is re
       }
     }
     if (!form.serviceType) errs.serviceType = "Service Type is required";
+    else if (!catalogService) errs.serviceType = "Select a service from the service catalog";
+    if (catalogService && !taxRateConfigured) {
+      errs.taxRate = "GST rate must be configured for the selected service";
+    }
     if (!form.stateBy) errs.stateBy = "State By is required";
     if (Object.keys(errs).length > 0) { setInvoiceErrors(errs); return; }
     setInvoiceErrors({});
@@ -575,7 +611,7 @@ const res = await fetch(`${API}/invoices`, {
           customer_id: resolvedCustomer.id,
           customer_name: resolvedCustomer.name,
           customer_email: resolvedCustomer.email,
-          item_id: selectedService?.id || null,
+          item_id: catalogService?.id || null,
           original_invoice_id: form.original_invoice_id,
           invoice_type: form.invoiceType,
           currency: form.currency,
@@ -1134,24 +1170,25 @@ onBlur={(e) => setForm(prev => ({ ...prev, discount: e.target.value.replace(/[^0
     onChange={set("taxType")}
   >
     <MenuItem value="AUTO">Auto</MenuItem>
-    <MenuItem value="CGST_SGST">CGST + SGST (18%)</MenuItem>
-    <MenuItem value="IGST">IGST (18%)</MenuItem>
+    <MenuItem value="CGST_SGST">CGST + SGST</MenuItem>
+    <MenuItem value="IGST">IGST</MenuItem>
   </TextField>
 </FieldRow>
 
             <FieldRow label="TAX (%)">
               <TextField
                 fullWidth size="small"
-                value={taxPercent}
+                value={taxPercent === null ? "" : taxPercent}
                 InputProps={{ readOnly: true }}
                 sx={readOnlyStyle}
+                error={!!invoiceErrors.taxRate}
+                helperText={invoiceErrors.taxRate || "Rate comes from the selected service, not the payment method"}
               />
             </FieldRow>
-
             <FieldRow label="TAX Amount">
               <TextField
                 fullWidth size="small"
-                value={taxAmount ? taxAmount.toFixed(2) : "0.0"}
+                value={taxAmount === null ? "" : taxAmount.toFixed(2)}
                 InputProps={{ readOnly: true }}
                 sx={readOnlyStyle}
               />
@@ -1209,7 +1246,7 @@ onBlur={(e) => setForm(prev => ({ ...prev, discount: e.target.value.replace(/[^0
             <FieldRow label="Balance Amount">
               <TextField
                 fullWidth size="small"
-                value={form.totalAmount ? balanceAmount.toLocaleString("en-IN") : ""}
+                value={form.totalAmount && balanceAmount !== null ? balanceAmount.toLocaleString("en-IN") : ""}
                 placeholder="Balance Amount"
                 InputProps={{ readOnly: true }}
                 sx={readOnlyStyle}
@@ -1256,7 +1293,7 @@ onBlur={(e) => setForm(prev => ({ ...prev, discount: e.target.value.replace(/[^0
                 select fullWidth size="small" value={form.serviceType}
                 onChange={(e) => handleServiceChange(e.target.value)}
                 error={!!invoiceErrors.serviceType}
-                helperText={invoiceErrors.serviceType}
+                helperText={invoiceErrors.serviceType || (!catalogService ? "Select a service from the service catalog" : "")}
                 SelectProps={{ displayEmpty: true }}
               >
                 <MenuItem value="" disabled>
@@ -1310,12 +1347,12 @@ onBlur={(e) => setForm(prev => ({ ...prev, discount: e.target.value.replace(/[^0
           {[
             ["Lead", lead?.lead_name || "—"],
             ["Customer", activeCustomer?.name || custForm.name || "Not set"],
-            ["Service", selectedService?.service_name || form.serviceType || "Not set"],
+            ["Service", catalogService?.service_name || form.serviceType || "Not set"],
             ["Total amount", `₹${Number(totalAmountNum || 0).toLocaleString("en-IN")}`],
             discountNum > 0 ? ["Discount", `− ₹${Number(discountNum).toLocaleString("en-IN")}`] : null,
             ["Invoice amount", `₹${Number(invoiceAmount || 0).toLocaleString("en-IN")}`],
-            [taxType === "IGST" ? `IGST (${taxPercent}%)` : `CGST + SGST (${taxPercent}%)`, `₹${Number(taxAmount || 0).toLocaleString("en-IN")}`],
-            ["Grand total", `₹${Number(grandTotalWithPassThrough || 0).toLocaleString("en-IN")}`, true],
+            [taxPercent === null ? "GST rate" : taxType === "IGST" ? `IGST (${taxPercent}%)` : `CGST + SGST (${taxPercent}%)`, taxPercent === null ? "Not configured" : `₹${Number(taxAmount || 0).toLocaleString("en-IN")}`],
+            ["Grand total", grandTotalWithPassThrough === null ? "GST configuration required" : `₹${Number(grandTotalWithPassThrough).toLocaleString("en-IN")}`, true],
             ["Paid", `₹${Number(paidAmountNum || 0).toLocaleString("en-IN")}`],
           ].filter(Boolean).map(([label, value, strong]) => (
             <Box key={label} sx={{ display: "flex", justifyContent: "space-between", py: 0.4, borderBottom: "1px dashed #90caf9" }}>
@@ -1326,7 +1363,7 @@ onBlur={(e) => setForm(prev => ({ ...prev, discount: e.target.value.replace(/[^0
           <Box sx={{ display: "flex", justifyContent: "space-between", py: 0.8, mt: 0.5, bgcolor: "#e3f2fd", borderRadius: 1, px: 1 }}>
             <Typography variant="body2" fontWeight={700}>Balance</Typography>
             <Typography variant="body2" fontWeight={700} color="#0d47a1">
-              ₹{Number(balanceAmount || 0).toLocaleString("en-IN")}
+              {balanceAmount === null ? "GST configuration required" : `₹${Number(balanceAmount).toLocaleString("en-IN")}`}
             </Typography>
           </Box>
         </Box>

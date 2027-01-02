@@ -7,7 +7,7 @@ import {
   Box, Typography, Grid, Card, CardContent, Button, TextField,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Paper, Dialog, DialogTitle, DialogContent, DialogActions,
-  MenuItem, Chip, Stepper, Step, StepLabel,
+  MenuItem, Chip, Stepper, Step, StepLabel, Checkbox, FormControlLabel,
   Tooltip, IconButton, Alert, CircularProgress, Snackbar,
 } from "@mui/material";
 import AddIcon          from "@mui/icons-material/Add";
@@ -21,6 +21,7 @@ import CheckCircleIcon  from "@mui/icons-material/CheckCircle";
 import WarningIcon      from "@mui/icons-material/Warning";
 import RefreshIcon      from "@mui/icons-material/Refresh";
 import CloseIcon        from "@mui/icons-material/Close";
+import { REFUND_POLICY_PARAGRAPHS } from "../utils/refundPolicy";
 
 // ─── Config ──────────────────────────────────────────────────
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -144,15 +145,33 @@ function SendReminderDialog({ open, onClose, payment, onSend }) {
 function RecordPaymentDialog({ open, onClose, payment, onRecord }) {
   const [form, setForm] = useState({
     paymentDate: today(), paymentMethod: "Bank",
-    amountReceived: "", reference: "", reference: "", notes: "",
+    amountReceived: "", reference: "", notes: "", refundPolicyAcknowledged: false,
   });
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    if (open) {
+      setForm({
+        paymentDate: today(), paymentMethod: "Bank", amountReceived: "",
+        reference: "", notes: "", refundPolicyAcknowledged: false,
+      });
+    }
+  }, [open, payment?.dbId]);
+
   const handleRecord = async () => {
-    if (!form.amountReceived) return;
+    const referenceRequired = form.paymentMethod !== "Manual";
+    if (!form.amountReceived || !form.paymentDate || !form.paymentMethod
+      || (referenceRequired && !form.reference.trim()) || !form.refundPolicyAcknowledged) return;
     setLoading(true);
-    await onRecord(payment, form);
-    setForm({ paymentDate: today(), paymentMethod: "Bank", amountReceived: "", reference: "", notes: "" });
+    const succeeded = await onRecord(payment, form);
+    if (!succeeded) {
+      setLoading(false);
+      return;
+    }
+    setForm({
+      paymentDate: today(), paymentMethod: "Bank", amountReceived: "",
+      reference: "", notes: "", refundPolicyAcknowledged: false,
+    });
     setLoading(false);
     onClose();
   };
@@ -170,6 +189,20 @@ function RecordPaymentDialog({ open, onClose, payment, onRecord }) {
       </DialogTitle>
       <DialogContent sx={{ mt: 2 }}>
         <Grid container spacing={2}>
+          <Grid item xs={12}>
+            <Alert severity="info">
+              <strong>Payment, Cancellation &amp; Refund Policy</strong>
+              {REFUND_POLICY_PARAGRAPHS.map((paragraph) => (
+                <Typography key={paragraph} variant="body2" sx={{ mt: 0.6 }}>{paragraph}</Typography>
+              ))}
+            </Alert>
+            <FormControlLabel
+              sx={{ mt: 1, alignItems: "flex-start" }}
+              control={<Checkbox checked={form.refundPolicyAcknowledged}
+                onChange={(e) => setForm({ ...form, refundPolicyAcknowledged: e.target.checked })} />}
+              label="I confirm the customer received and accepted this policy before making this payment."
+            />
+          </Grid>
           <Grid item xs={12}>
             <TextField fullWidth disabled label="Customer" value={payment.customerName} size="small" />
           </Grid>
@@ -202,7 +235,7 @@ function RecordPaymentDialog({ open, onClose, payment, onRecord }) {
               size="small" />
           </Grid>
           <Grid item xs={6}>
-            <TextField fullWidth label="Reference / TXN ID"
+            <TextField fullWidth label={`Reference / TXN ID${form.paymentMethod === "Manual" ? "" : " *"}`}
               value={form.reference}
               onChange={(e) => setForm({ ...form, reference: e.target.value })}
               size="small" />
@@ -230,7 +263,10 @@ function RecordPaymentDialog({ open, onClose, payment, onRecord }) {
         <Button onClick={onClose} disabled={loading}>Cancel</Button>
         <Button variant="contained" color="success"
           startIcon={loading ? <CircularProgress size={16} /> : <CheckCircleIcon />}
-          onClick={handleRecord} disabled={!form.amountReceived || loading}>
+          onClick={handleRecord}
+          disabled={!form.amountReceived || !form.paymentDate || !form.paymentMethod
+            || (form.paymentMethod !== "Manual" && !form.reference.trim())
+            || !form.refundPolicyAcknowledged || loading}>
           Record Payment
         </Button>
       </DialogActions>
@@ -557,13 +593,18 @@ const res = await fetch(`${API}/payments/${payment.dbId}/record`, {
     "Content-Type": "application/json",
     Authorization: `Bearer ${token}`,
   },
-  body: JSON.stringify(form),
+  body: JSON.stringify({
+    ...form,
+    refund_policy_acknowledged: form.refundPolicyAcknowledged,
+  }),
 });
       if (!res.ok) throw new Error(await res.text());
       await fetchPayments();
       showSnack("Payment recorded!");
+      return true;
     } catch (err) {
       showSnack("Failed to record payment: " + err.message, "error");
+      return false;
     }
   };
 
